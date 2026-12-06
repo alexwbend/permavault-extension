@@ -22,12 +22,12 @@ export type LanguageCode = (typeof LANGUAGE_CODES)[number];
 /** Same states as the app. A language moves to "on" once its translation and native review are in. */
 export const LANGUAGE_STATES: Readonly<Record<LanguageCode, "off" | "on">> = {
   en: "on",
-  es: "off",
-  "pt-BR": "off",
-  de: "off",
-  fr: "off",
-  it: "off",
-  pl: "off",
+  es: "on",
+  "pt-BR": "on",
+  de: "on",
+  fr: "on",
+  it: "on",
+  pl: "on",
 };
 
 const INTL_LOCALES: Readonly<Record<LanguageCode, string>> = {
