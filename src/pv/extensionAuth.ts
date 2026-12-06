@@ -1,5 +1,6 @@
 import { getLocalOption, setLocalOption, removeLocalOption } from "../localstorage";
 import { getApiBase, getAppOrigin, acceptEmailSession, beginAuthAttempt, assertAuthGeneration } from "./auth";
+import { t } from "../i18n";
 
 export type EmailGrant = { generation: string; id: string; verifier: string; userCode: string; approvalUrl: string; expiresAt: string };
 const KEY = "pvEmailGrant";
@@ -26,12 +27,12 @@ export async function startEmailGrant(): Promise<EmailGrant> {
   const response = await fetch(`${await getApiBase()}/auth/extension/start`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ challenge }),
   });
-  if (!response.ok) throw new Error("Couldn't start sign-in. Try again.");
+  if (!response.ok) throw new Error(t("auth.email.startFailed"));
   const data = await response.json();
   const url = new URL(data.approvalUrl);
   if (url.origin !== await getAppOrigin() || url.pathname !== "/extension/approve" ||
       !/^[A-Z0-9]{8}$/.test(data.userCode) || !data.id || !(Date.parse(data.expiresAt) > Date.now())) {
-    throw new Error("We couldn't verify this sign-in. Start again.");
+    throw new Error(t("auth.email.unverified"));
   }
   await assertAuthGeneration(generation);
   const grant = { ...data, verifier, generation } as EmailGrant;
@@ -40,7 +41,7 @@ export async function startEmailGrant(): Promise<EmailGrant> {
 }
 export async function exchangeEmailGrant(): Promise<boolean> {
   const grant = await loadEmailGrant();
-  if (!grant) throw new Error("This sign-in request has ended. Start again.");
+  if (!grant) throw new Error(t("auth.email.ended"));
   await assertAuthGeneration(grant.generation);
   const response = await fetch(`${await getApiBase()}/auth/extension/exchange`, {
     method: "POST", headers: { "Content-Type": "application/json" },
@@ -49,13 +50,13 @@ export async function exchangeEmailGrant(): Promise<boolean> {
   if (response.status === 202) return false;
   if (response.status === 410) {
     await removeLocalOption(KEY);
-    throw new Error("This sign-in request has ended. Start again.");
+    throw new Error(t("auth.email.ended"));
   }
-  if (!response.ok) throw new Error("Couldn't check sign-in. Try again.");
+  if (!response.ok) throw new Error(t("auth.email.checkFailed"));
   const data = await response.json();
-  if (!data.token || !data.user?.walletAddress) throw new Error("We couldn't verify this sign-in. Start again.");
+  if (!data.token || !data.user?.walletAddress) throw new Error(t("auth.email.unverified"));
   const active = await loadEmailGrant();
-  if (active?.id !== grant.id || active.verifier !== grant.verifier) throw new Error("This sign-in request has ended. Start again.");
+  if (active?.id !== grant.id || active.verifier !== grant.verifier) throw new Error(t("auth.email.ended"));
   await acceptEmailSession(data.token, data.user.walletAddress, grant.generation);
   await removeLocalOption(KEY);
   return true;

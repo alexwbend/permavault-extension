@@ -5,6 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('typescript');
 const { webcrypto, createHash } = require('node:crypto');
+const { loadI18n } = require('./i18n-loader.cjs');
 
 async function articleModule(fetch) {
   const age = await import('age-encryption');
@@ -12,7 +13,7 @@ async function articleModule(fetch) {
   const source = fs.readFileSync(path.join(__dirname, '../src/pv/privateArticle.ts'), 'utf8');
   const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } });
   vm.runInNewContext(compiled.outputText, {
-    exports, require: name => name === 'age-encryption' ? age : { authFetch: fetch },
+    exports, require: name => name === 'age-encryption' ? age : name === '../i18n' ? loadI18n() : { authFetch: fetch },
     crypto: webcrypto, Blob, File, FormData, TextEncoder, Uint8Array, Date, btoa,
     __AWP_VERSION__: require('../package.json').version,
   });

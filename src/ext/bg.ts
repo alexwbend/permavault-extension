@@ -31,22 +31,32 @@ const disabledCSPTabs = new Set();
 
 // ===========================================================================
 
+// PV-657: right-click menu titles come from _locales (the browser language), since the
+// service worker has no page to read the account language from.
+function menuTitle(name: string, english: string): string {
+  try {
+    return chrome.i18n.getMessage(name) || english;
+  } catch {
+    return english;
+  }
+}
+
 function main() {
   chrome.action.setBadgeBackgroundColor({ color: "#5651d8" });
 
   chrome.contextMenus.create({
     id: "toggle-rec",
-    title: "Save this page",
+    title: menuTitle("menuSavePage", "Save this page"),
     contexts: ["browser_action"],
   });
   chrome.contextMenus.create({
     id: "view-rec",
-    title: "Open local library",
+    title: menuTitle("menuOpenLibrary", "Open local library"),
     contexts: ["all"],
   });
   chrome.contextMenus.create({
     id: "open-vault",
-    title: "Open Permavault",
+    title: menuTitle("menuOpenPermavault", "Open Permavault"),
     contexts: ["all"],
   });
 }

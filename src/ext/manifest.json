@@ -1,6 +1,7 @@
 {
-  "name": "Permavault Archive: Save Web Pages",
-  "description": "Save web pages before they change. Pay once to keep the page and its capture record on permanent storage.",
+  "name": "__MSG_appName__",
+  "description": "__MSG_appDesc__",
+  "default_locale": "en",
   "version": "$VERSION",
   "permissions": [
     "debugger",

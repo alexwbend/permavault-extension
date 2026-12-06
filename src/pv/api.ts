@@ -1,6 +1,7 @@
 // Permavault API client: balance, WACZ upload, job progress over WebSocket.
 
 import { authFetch, getApiBase } from "./auth";
+import { t } from "../i18n";
 
 export type PvBalance = {
   balance: number;
@@ -44,11 +45,11 @@ export async function makePermanent(uploadId: string): Promise<string> {
   });
   const data = await response.json();
   if (!response.ok || typeof data.url !== "string") {
-    throw new Error("Checkout didn't open. Check History to continue.");
+    throw new Error(t("api.checkoutFailed"));
   }
   const url = new URL(data.url);
   if (url.protocol !== "https:" || url.hostname !== "checkout.stripe.com") {
-    throw new Error("Checkout didn't open. Check History to continue.");
+    throw new Error(t("api.checkoutFailed"));
   }
   return url.href;
 }

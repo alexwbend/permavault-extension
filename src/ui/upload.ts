@@ -1,5 +1,6 @@
 import { html, css, wrapCss, apiPrefix, LitElement } from "replaywebpage";
 import prettyBytes from "pretty-bytes";
+import { t, tParts } from "../i18n";
 
 import fasSync from "@fortawesome/fontawesome-free/svgs/solid/sync-alt.svg";
 import fasCheck from "@fortawesome/fontawesome-free/svgs/solid/check-circle.svg";
@@ -167,11 +168,11 @@ class BtrixUploader extends LitElement {
           // @ts-expect-error - TS2339 - Property 'coll' does not exist on type 'BtrixUploader'.
           () => (this.coll = null)
         }"
-        title="Upload To Browsertrix"
+        title="${t("upload.title")}"
       >
         <table class="is-size-6" style="margin-left: 3.0rem">
           <tr class="is-italic">
-            <td class="has-text-right pr-4">Collection:</td>
+            <td class="has-text-right pr-4">${t("upload.collection")}</td>
             <td>
               ${
                 // @ts-expect-error - TS2339 - Property 'coll' does not exist on type 'BtrixUploader'.
@@ -180,7 +181,7 @@ class BtrixUploader extends LitElement {
             </td>
           </tr>
           <tr class="is-italic">
-            <td class="has-text-right pr-4">Local Size:</td>
+            <td class="has-text-right pr-4">${t("upload.localSize")}</td>
             <td>
               ${
                 // @ts-expect-error - TS2339 - Property 'coll' does not exist on type 'BtrixUploader'.
@@ -192,7 +193,7 @@ class BtrixUploader extends LitElement {
             // @ts-expect-error - TS2339 - Property 'actualSize' does not exist on type 'BtrixUploader'.
             this.actualSize
               ? html` <tr class="is-italic">
-                  <td class="has-text-right pr-4">Uploaded Size:</td>
+                  <td class="has-text-right pr-4">${t("upload.uploadedSize")}</td>
                   <td>
                     ${
                       // @ts-expect-error - TS2339 - Property 'actualSize' does not exist on type 'BtrixUploader'.
@@ -204,13 +205,13 @@ class BtrixUploader extends LitElement {
           }
           ${uploadTime
             ? html` <tr class="is-italic">
-                <td class="has-text-right pr-4">Last Uploaded At:</td>
+                <td class="has-text-right pr-4">${t("upload.lastUploaded")}</td>
                 <td>${new Date(uploadTime).toLocaleString()}</td>
               </tr>`
             : ""}
           ${btrixUploadUrl
             ? html` <tr class="is-italic">
-                <td class="has-text-right pr-4">Link:</td>
+                <td class="has-text-right pr-4">${t("upload.link")}</td>
                 <td>
                   <a href="${btrixUploadUrl}" target="_blank">
                     <fa-icon
@@ -219,7 +220,7 @@ class BtrixUploader extends LitElement {
                       size="0.7em"
                       .svg="${fasExternal}"
                     ></fa-icon>
-                    View in Browsertrix</a
+                    ${t("upload.viewInBtrix")}</a
                   >
                 </td>
               </tr>`
@@ -239,7 +240,7 @@ class BtrixUploader extends LitElement {
                       type="button"
                       @click="${this.onCancelUpload}"
                     >
-                      Cancel Upload
+                      ${t("upload.cancelUpload")}
                     </button>
                     <button
                       class="button"
@@ -249,7 +250,7 @@ class BtrixUploader extends LitElement {
                         () => (this.coll = null)
                       }"
                     >
-                      Close
+                      ${t("upload.close")}
                     </button>
                   `
                 : html`
@@ -261,7 +262,7 @@ class BtrixUploader extends LitElement {
                       type="button"
                       @click="${this.onUpload}"
                     >
-                      ${alreadyUploaded ? "Upload Again" : "Upload"}
+                      ${alreadyUploaded ? t("upload.uploadAgain") : t("upload.upload")}
                     </button>
                     <button
                       class="button"
@@ -270,9 +271,9 @@ class BtrixUploader extends LitElement {
                         // @ts-expect-error - TS2339 - Property 'coll' does not exist on type 'BtrixUploader'.
                         () => (this.coll = null)
                       }"
-                      title="Cancel without uploading"
+                      title="${t("upload.cancelTitle")}"
                     >
-                      Cancel
+                      ${t("upload.cancel")}
                     </button>
                   `
             }
@@ -287,23 +288,21 @@ class BtrixUploader extends LitElement {
     switch (this.status) {
       case "done":
         return html`<p class="has-text-weight-bold has-text-primary">
-          Upload Finished
+          ${t("upload.finished")}
         </p>`;
 
       case "failed":
         return html`<p class="has-text-weight-bold has-text-danger">
-            Sorry, Upload Failed, or, the Browsertrix credentials may be
-            incorrect.
+            ${t("upload.failed")}
           </p>
           ;
           <p>
-            Check your credentials in <i>Settings</i> and then click
-            <b>Upload</b> to try again.
+            ${tParts("upload.checkCredentials", { settings: html`<i>${t("upload.settings")}</i>`, button: html`<b>${t("upload.upload")}</b>` })}
           </p>`;
 
       case "aborted":
         return html`<p class="has-text-weight-bold has-text-danger">
-          Upload has been canceled
+          ${t("upload.aborted")}
         </p>`;
 
       case "idle":
@@ -315,7 +314,7 @@ class BtrixUploader extends LitElement {
               class="has-text-success"
               .svg="${fasCheck}"
             ></fa-icon>
-            Archive already uploaded to Browsertrix.
+            ${t("upload.alreadyUploaded")}
             ${this.renderDeleteUploaded()}
           </p> `;
           // @ts-expect-error - TS2339 - Property 'uploadId' does not exist on type 'BtrixUploader'.
@@ -326,30 +325,27 @@ class BtrixUploader extends LitElement {
               class="has-text-warning-dark"
               .svg="${fasSync}"
             ></fa-icon>
-            Archive updated since last upload. Click "Upload" below to upload
-            latest. ${this.renderDeleteUploaded()}
+            ${t("upload.updatedSince")} ${this.renderDeleteUploaded()}
           </p> `;
         } else {
           return html`<p class="has-text-weight-bold has-text-primary">
-            Archive not yet uploaded. Click "Upload" below to start.
+            ${t("upload.notYet")}
           </p>`;
         }
 
       case "deleted":
         return html`<p class="has-text-weight-bold has-text-primary">
-            Upload to Browsertrix has been deleted.
+            ${t("upload.deleted")}
           </p>
-          <p>(Data is still saved locally in your browser)</p>`;
+          <p>${t("upload.stillLocal")}</p>`;
 
       case "deleteFailed":
         return html`<p class="has-text-weight-bold has-text-danger">
-            Sorry, deleting upload has failed, or, the Browsertrix credentials
-            may be incorrect.
+            ${t("upload.deleteFailed")}
           </p>
           ;
           <p>
-            Check your credentials in <i>Settings</i> and then click
-            <b>Delete</b> to try again. ${this.renderDeleteUploaded()}
+            ${tParts("upload.checkCredentials", { settings: html`<i>${t("upload.settings")}</i>`, button: html`<b>${t("upload.delete")}</b>` })} ${this.renderDeleteUploaded()}
           </p> `;
 
       default:
@@ -362,7 +358,7 @@ class BtrixUploader extends LitElement {
       <span
         ><button
           class="button is-small"
-          title="Delete Upload from Browsertrix"
+          title="${t("upload.deleteTitle")}"
           type="button"
           @click="${this.onDeleteUpload}"
         >
@@ -371,7 +367,7 @@ class BtrixUploader extends LitElement {
             class="has-text-danger pr-2"
             .svg="${fasX}"
           ></fa-icon>
-          Delete
+          ${t("upload.delete")}
         </button></span
       >
     `;

@@ -5,11 +5,12 @@ const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('typescript');
 const { webcrypto, createHash } = require('node:crypto');
+const { loadI18n } = require('./i18n-loader.cjs');
 function moduleFor(file, mocks, globals = {}) {
   const exports = {};
   const source = fs.readFileSync(path.join(__dirname, '../src/pv', file), 'utf8');
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
-    { exports, require: name => mocks[name], crypto: webcrypto, URL, Blob, TextEncoder, Uint8Array, btoa, atob, Date, console, ...globals });
+    { exports, require: name => name === '../i18n' ? loadI18n() : mocks[name], crypto: webcrypto, URL, Blob, TextEncoder, Uint8Array, btoa, atob, Date, console, ...globals });
   return exports;
 }
 test('email grant persists verifier; only its digest goes to start, exchange installs dedicated session', async () => {

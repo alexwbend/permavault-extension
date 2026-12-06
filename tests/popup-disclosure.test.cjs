@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const ts = require('typescript');
 const path = require('node:path');
+const { loadI18n, detectStub } = require('./i18n-loader.cjs');
 
 // The real icon set, built with the same flattened template tags.
 function loadIcons(template) {
@@ -77,6 +78,8 @@ function popup(confirm = () => true, result = { status: 202, json: { jobId: "job
       };
       if (name === './pv/pending') return { savePending: async value => { pending = value; }, loadPending: async () => pending, clearPending: async () => { pending = undefined; } };
       if (name === './icons') return loadIcons(template);
+      if (name === './i18n') return loadI18n();
+      if (name === './i18n/detect') return detectStub;
       if (name === './pv/auth') return { VAULT_HOME: 'https://app.permavault.xyz', getStoredSession: async () => session, signInWithJwk: async () => session, signOut: async () => { session = null; } };
       return {};
     },

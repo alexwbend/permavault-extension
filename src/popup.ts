@@ -26,8 +26,10 @@ import { loadPending, savePending, clearPending, type CaptureOutcome, type Large
 
 import { startEmailGrant, loadEmailGrant, exchangeEmailGrant, type EmailGrant } from "./pv/extensionAuth";
 import { quoteLargeCapture, checkoutLargeCapture, coveringLargePayment, largeCheckoutState, uploadLargeCapture, ServerRefusal, PAYMENT_GONE } from "./pv/largeCapture";
-import { ARTICLE_BYTES, VAULT_SETUP_MESSAGE, getPrivateVault, lockArticle, stagePrivateArticle, type LockedArticle } from "./pv/privateArticle";
+import { ARTICLE_BYTES, VAULT_SETUP_NEEDED, getPrivateVault, lockArticle, stagePrivateArticle, type LockedArticle } from "./pv/privateArticle";
 import { getLocalOption, setLocalOption, removeLocalOption } from "./localstorage";
+import { t, plural, tParts, formatUsd, formatDate, currentLanguage } from "./i18n";
+import { detectLanguage } from "./i18n/detect";
 
 
 const STANDARD_BYTES = 100 * 1024 * 1024;
@@ -42,25 +44,14 @@ const WACZ_API_PREFIX = "./w/api";
 const WS_FALLBACK_TIMEOUT = 120000;
 const JOB_POLL_INTERVAL = 5000;
 
-const LOCAL_CAPTURE_NOTICE = `Save to this browser only?
+// Prices the popup names, in cents (formatted with formatUsd for the reader's language).
+const ARTICLE_PRICE_CENTS = 99;
+const PRIVATE_ARTICLE_PRICE_CENTS = 199;
+const CAPTURE_PRICE_CENTS = 499;
 
-It stays in this browser. Nothing is uploaded.
-Sign in later to make it permanent.`;
-
-const CAPTURE_DESTINATION_NOTICE = `Save this page?
-
-Saves the page exactly as you see it, including anything you're signed in to see.
-Up to 10 MB: free for 7 days, then $0.99 to make permanent.
-Once permanent, anyone with its link can view it.
-
-Only save pages you have the right to share.`;
-
-const PRIVATE_CAPTURE_NOTICE = `Save this page privately?
-
-Sealed on this device before upload. Only your vault can open it.
-Up to 10 MB: free for 7 days, then $1.99 to make permanent.
-
-A readable copy also stays in this browser's local library.`;
+const localCaptureNotice = () => t("popup.confirm.local");
+const captureDestinationNotice = () => t("popup.confirm.regular", { price: formatUsd(ARTICLE_PRICE_CENTS) });
+const privateCaptureNotice = () => t("popup.confirm.private", { price: formatUsd(PRIVATE_ARTICLE_PRICE_CENTS) });
 
 // Backend expiry timestamps use SQLite UTC or ISO 8601 with a timezone.
 export function serverExpiryDate(value: string): Date | null {
@@ -77,11 +68,14 @@ export function serverExpiryDate(value: string): Date | null {
  */
 export function temporaryLine(expiry: Date, now = Date.now()): string {
   const ms = expiry.getTime() - now;
-  if (ms <= 0) return "Temporary · ending now";
+  if (ms <= 0) return t("popup.temporary.endingNow");
   const hours = Math.floor(ms / 3600000);
-  const left = hours < 1 ? "under an hour" : hours <= 48 ? `${hours} hour${hours === 1 ? "" : "s"}` : `${Math.floor(hours / 24)} days`;
-  const moment = expiry.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" });
-  return `Temporary · ${left} left, until ${moment}`;
+  const options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" };
+  // English keeps the browser's own date order, as before; other languages write the date their way.
+  const moment = currentLanguage() === "en" ? expiry.toLocaleString(undefined, options) : formatDate(expiry, options);
+  if (hours < 1) return t("popup.temporary.underHour", { moment });
+  if (hours <= 48) return plural(hours, { one: "popup.temporary.hours.one", other: "popup.temporary.hours.other" }, { moment });
+  return plural(Math.floor(hours / 24), { one: "popup.temporary.days.one", other: "popup.temporary.days.other" }, { moment });
 }
 
 /**
@@ -112,6 +106,7 @@ class PermavaultPopup extends LitElement {
   declare tip: { text: string; top: number; left: number; width: number; above: boolean; pinned: boolean } | null;
   declare privateVaultReady: boolean;
   declare privateVaultMessage: string;
+  declare privateVaultSetupNeeded: boolean;
   declare privateArticle: LockedArticle | null;
   declare startingCapture: boolean;
   declare pendingAccount: string | null;
@@ -173,6 +168,7 @@ class PermavaultPopup extends LitElement {
     this.tip = null;
     this.privateVaultReady = false;
     this.privateVaultMessage = "";
+    this.privateVaultSetupNeeded = false;
     this.privateArticle = null;
     this.startingCapture = false;
     this.pendingAccount = null;
@@ -234,6 +230,7 @@ class PermavaultPopup extends LitElement {
       pendingAccount: { type: String },
       tip: { type: Object },
       privateSelected: { type: Boolean }, privateVaultReady: { type: Boolean }, privateVaultMessage: { type: String },
+      privateVaultSetupNeeded: { type: Boolean },
       phase: { type: String },
 
       walletAddress: { type: String },
@@ -276,6 +273,8 @@ class PermavaultPopup extends LitElement {
       this.port = null;
     }
     void this.initSession();
+    // PV-657: pick the reader's language, then draw the words again in it.
+    void detectLanguage().then(() => this.requestUpdate(), () => {});
   }
 
   // -----------------------------------------------------------------------
@@ -334,7 +333,7 @@ class PermavaultPopup extends LitElement {
         }
       }
     } catch (_e) {
-      this.errorMsg = "We couldn't reopen your last capture. Open your local library to download it.";
+      this.errorMsg = t("popup.error.reopenFailed");
     }
     // The background recorder may answer before account and pending-package
     // storage finish loading. Keep its live state when that happens.
@@ -350,9 +349,12 @@ class PermavaultPopup extends LitElement {
       await getPrivateVault(this.walletAddress);
       this.privateVaultReady = true;
       this.privateVaultMessage = "";
+      this.privateVaultSetupNeeded = false;
     } catch (error) {
       this.privateVaultReady = false;
-      this.privateVaultMessage = error instanceof Error ? error.message : "Can't reach your Private Vault right now. Try again soon.";
+      // The setup note is drawn from its own message, so it follows the reader's language.
+      this.privateVaultSetupNeeded = (error as { code?: unknown } | null)?.code === VAULT_SETUP_NEEDED;
+      this.privateVaultMessage = error instanceof Error ? error.message : t("popup.private.vaultUnreachable");
     }
   }
 
@@ -362,7 +364,7 @@ class PermavaultPopup extends LitElement {
     try {
       this.emailGrant = await startEmailGrant();
       this.openTab(this.emailGrant.approvalUrl);
-    } catch (error) { this.keyError = error instanceof Error ? error.message : "Couldn't start sign-in. Try again."; }
+    } catch (error) { this.keyError = error instanceof Error ? error.message : t("auth.email.startFailed"); }
     finally { this.signingIn = false; }
   }
 
@@ -372,13 +374,13 @@ class PermavaultPopup extends LitElement {
     this.keyError = "";
     try {
       this.emailGrant = await loadEmailGrant();
-      if (!this.emailGrant) throw new Error("This sign-in request has ended. Start again.");
+      if (!this.emailGrant) throw new Error(t("auth.email.ended"));
       if (await exchangeEmailGrant()) {
         this.emailGrant = null;
         this.destinationAccepted = false;
         await this.initSession();
-      } else this.keyError = "Waiting for approval on the website.";
-    } catch (error) { this.keyError = error instanceof Error ? error.message : "Couldn't check sign-in. Try again."; }
+      } else this.keyError = t("popup.signIn.waiting");
+    } catch (error) { this.keyError = error instanceof Error ? error.message : t("auth.email.checkFailed"); }
     finally { this.signingIn = false; }
   }
 
@@ -403,7 +405,7 @@ class PermavaultPopup extends LitElement {
     try {
       jwk = JSON.parse(text);
     } catch (_e) {
-      this.keyError = "That isn't a key file. Choose the .json file you sign in with.";
+      this.keyError = t("popup.key.notKeyFile");
       return;
     }
 
@@ -416,7 +418,7 @@ class PermavaultPopup extends LitElement {
       await this.initSession();
       void this.refreshBalance();
     } catch (_e) {
-      this.keyError = "Sign-in didn't work. Check your connection and use the key you sign in with on the website.";
+      this.keyError = t("popup.key.failed");
     } finally {
       this.signingIn = false;
     }
@@ -448,7 +450,7 @@ class PermavaultPopup extends LitElement {
       if (this.port !== port) return;
       this.port = null;
       if (this.phase === "capturing" && this.waitingForStart && !this.wasRecording) {
-        this.captureStartUnconfirmed("The capture didn't start. Check your local library before trying again.");
+        this.captureStartUnconfirmed(t("popup.error.startUnconfirmed"));
       }
     });
 
@@ -501,7 +503,7 @@ class PermavaultPopup extends LitElement {
 
       case "startRecordingFailed":
         if (this.phase === "capturing" && !this.wasRecording) {
-          this.captureStartUnconfirmed("The capture didn't start. Check your local library before trying again.");
+          this.captureStartUnconfirmed(t("popup.error.startUnconfirmed"));
         }
         break;
     }
@@ -548,7 +550,7 @@ class PermavaultPopup extends LitElement {
 
     if (message.failureMsg) {
       this.phase = "error";
-      this.errorMsg = "This page couldn't be saved. Try again, or try another page.";
+      this.errorMsg = t("popup.error.pageFailed");
       return;
     }
 
@@ -598,7 +600,7 @@ class PermavaultPopup extends LitElement {
       pending = await loadPending();
     } catch {
       this.phase = "error";
-      this.errorMsg = "We couldn't reopen your last capture. Open your local library to download it.";
+      this.errorMsg = t("popup.error.reopenFailed");
       this.startingCapture = false;
       return;
     }
@@ -609,14 +611,14 @@ class PermavaultPopup extends LitElement {
         this.sourceUrl = pending.sourceUrl;
         this.pendingAccount = pending.account;
       }
-      this.errorMsg = "Finish or set aside your last capture first. It's safe in your local library.";
+      this.errorMsg = t("popup.error.finishPending");
       this.phase = "review-capture";
       this.startingCapture = false;
       return;
     }
     const signedIn = Boolean(this.walletAddress);
     const privateRequested = signedIn && this.privateSelected;
-    if (!window.confirm(privateRequested ? PRIVATE_CAPTURE_NOTICE : signedIn ? CAPTURE_DESTINATION_NOTICE : LOCAL_CAPTURE_NOTICE)) {
+    if (!window.confirm(privateRequested ? privateCaptureNotice() : signedIn ? captureDestinationNotice() : localCaptureNotice())) {
       this.startingCapture = false;
       return;
     }
@@ -624,7 +626,7 @@ class PermavaultPopup extends LitElement {
       if (privateRequested) await getPrivateVault(this.walletAddress);
       await setLocalOption("pvPendingPrivacy", privateRequested ? "private" : "public");
     } catch (error) {
-      this.errorMsg = error instanceof Error ? error.message : "This capture couldn't start. Nothing was sent.";
+      this.errorMsg = error instanceof Error ? error.message : t("popup.error.couldNotStart");
       this.startingCapture = false;
       return;
     }
@@ -648,7 +650,7 @@ class PermavaultPopup extends LitElement {
         autorun: true,
       });
     } catch {
-      this.captureStartUnconfirmed("The capture didn't start. Check your local library before trying again.");
+      this.captureStartUnconfirmed(t("popup.error.startUnconfirmed"));
     } finally {
       this.startingCapture = false;
     }
@@ -708,8 +710,8 @@ class PermavaultPopup extends LitElement {
       this.waczFilename = this.makeFilename();
       this.sourceUrl = this.capturedPageUrl || this.pageUrl;
       if (this.privateSelected) {
-        if (!this.walletAddress) throw new Error("Sign in to save this page privately.");
-        if (this.pendingAccount !== this.walletAddress) throw new Error("You switched accounts, so nothing was sent. Sign in to the account that saved it.");
+        if (!this.walletAddress) throw new Error(t("popup.error.privateSignIn"));
+        if (this.pendingAccount !== this.walletAddress) throw new Error(t("popup.error.privateSwitched"));
         const vault = await getPrivateVault(this.walletAddress);
         this.privateArticle = await lockArticle(this.waczBlob, vault);
         this.waczBlob = this.privateArticle.blob;
@@ -721,7 +723,7 @@ class PermavaultPopup extends LitElement {
       if (!this.privateSelected) console.warn(e);
       this.phase = "error";
       this.errorMsg = this.privateSelected && e instanceof Error ? e.message
-        : "The page was recorded but couldn't be prepared. It's safe in your local library.";
+        : t("popup.error.prepareFailed");
       return;
     }
 
@@ -729,7 +731,7 @@ class PermavaultPopup extends LitElement {
       await this.persistPending();
     } catch (_e) {
       this.phase = "error";
-      this.errorMsg = "We couldn't keep this capture for payment. Download it from your local library first.";
+      this.errorMsg = t("popup.error.keepFailed");
       return;
     }
     if (!this.walletAddress || (!this.privateSelected && (this.waczBlob?.size ?? 0) > ARTICLE_BYTES)) {
@@ -780,7 +782,7 @@ class PermavaultPopup extends LitElement {
     this.phase = "review-capture";
     try {
       if (!this.destinationAccepted) {
-        if (!window.confirm(CAPTURE_DESTINATION_NOTICE)) return;
+        if (!window.confirm(captureDestinationNotice())) return;
         this.destinationAccepted = true;
       }
       if (!this.largeState) {
@@ -792,7 +794,7 @@ class PermavaultPopup extends LitElement {
         // PV-536: this package's own unused payment is used, after asking.
         const covering = await coveringLargePayment(this.waczBlob.size, this.walletAddress);
         if (covering) {
-          if (!window.confirm("Already paid for. An earlier payment covers this capture. Upload it now?")) return;
+          if (!window.confirm(t("popup.large.coveredConfirm"))) return;
           Object.assign(state, { orderId: covering, paidEarlier: true });
           this.largeQuote = null;
           await this.persistPending();
@@ -805,8 +807,7 @@ class PermavaultPopup extends LitElement {
           if (!state.orderId) {
             // PV-575 row 3: nothing is shown above the payment; the no-refund
             // rule lives in Terms section 6.
-            const price = `$${(quote.amountCents / 100).toFixed(2)}`;
-            if (!window.confirm(`Make this capture permanent for ${price}?\n\nPriced by size, paid once. No subscription. Checkout opens in a new tab.`)) return;
+            if (!window.confirm(t("popup.large.priceConfirm", { price: formatUsd(quote.amountCents) }))) return;
             const checkout = await checkoutLargeCapture(this.waczBlob.size, state);
             // A checkout of our own never carries an earlier payment's flag.
             Object.assign(state, { paidEarlier: undefined }, checkout);
@@ -824,11 +825,11 @@ class PermavaultPopup extends LitElement {
               // PV-536: that checkout closed unpaid; the next press opens a new one.
               this.releaseLargePayment(state);
               await this.persistPending();
-              this.errorMsg = "That checkout closed without payment, so nothing was charged. Press See price to try again.";
+              this.errorMsg = t("popup.error.checkoutClosed");
               return;
             }
             if (checkout !== "paid") {
-              this.errorMsg = "Waiting for your payment. Finish checkout, then press Upload now.";
+              this.errorMsg = t("popup.error.waitingPayment");
               return;
             }
           }
@@ -847,16 +848,16 @@ class PermavaultPopup extends LitElement {
         // go, so the next press looks again instead of repeating the refusal.
         this.releaseLargePayment(this.largeState);
         await this.persistPending();
-        this.errorMsg = "That earlier payment is already in use. Nothing more was charged. Press See price to check again.";
+        this.errorMsg = t("popup.error.paymentInUse");
       } else {
-        this.errorMsg = error instanceof Error ? error.message : "Upload paused. Your capture is kept in this browser. Press Upload now to resume.";
+        this.errorMsg = error instanceof Error ? error.message : t("large.uploadPaused");
       }
     } finally { this.largeBusy = false; }
   }
 
   async onClaimLocalCapture() {
     if (this.pendingAccount !== "" || !this.walletAddress) return;
-    if (!window.confirm("Add this capture to your account? It's saved as a regular capture.")) return;
+    if (!window.confirm(t("popup.claim.confirm"))) return;
     this.pendingAccount = this.walletAddress;
     this.destinationAccepted = false;
     await this.persistPending();
@@ -878,9 +879,9 @@ class PermavaultPopup extends LitElement {
     // A reopened popup can resume a recording it did not start. Never let
     // that path bypass the destination disclosure before sending any bytes.
     if (!this.destinationAccepted) {
-      if (!window.confirm(this.privateSelected ? PRIVATE_CAPTURE_NOTICE : CAPTURE_DESTINATION_NOTICE)) {
+      if (!window.confirm(this.privateSelected ? privateCaptureNotice() : captureDestinationNotice())) {
         this.phase = "error";
-        this.errorMsg = "Cancelled. Your capture is in your local library.";
+        this.errorMsg = t("popup.error.cancelled");
         return;
       }
       this.destinationAccepted = true;
@@ -899,12 +900,12 @@ class PermavaultPopup extends LitElement {
 
     if (!this.waczBlob) {
       this.phase = "error";
-      this.errorMsg = "This capture is no longer open here. Save the page again.";
+      this.errorMsg = t("popup.error.notOpen");
       return;
     }
     if (this.privateSelected && !this.privateArticle) {
       this.phase = "error";
-      this.errorMsg = "This page couldn't be sealed, so nothing was sent. It's in your local library.";
+      this.errorMsg = t("popup.error.notSealed");
       return;
     }
 
@@ -961,13 +962,13 @@ class PermavaultPopup extends LitElement {
     switch (status) {
       case 400:
         this.phase = "error";
-        this.errorMsg = "Permavault couldn't accept this capture. It's safe in your local library.";
+        this.errorMsg = t("popup.error.notAccepted");
         break;
 
       case 402:
         if (this.privateSelected) {
           this.phase = "error";
-          this.errorMsg = "This private save didn't go through. Check History before trying again.";
+          this.errorMsg = t("popup.error.privateNotThrough");
         } else {
           this.balance = typeof json?.balance === "number" ? json.balance : 0;
           this.phase = "out-of-captures";
@@ -976,12 +977,12 @@ class PermavaultPopup extends LitElement {
 
       case 409:
         this.phase = "error";
-        this.errorMsg = "Another capture is still saving. Try again in a moment.";
+        this.errorMsg = t("popup.error.anotherSaving");
         break;
 
       default:
         this.phase = "error";
-        this.errorMsg = "The upload didn't go through. Your capture is safe in your local library.";
+        this.errorMsg = t("popup.error.uploadFailed");
     }
   }
 
@@ -1036,7 +1037,7 @@ class PermavaultPopup extends LitElement {
           } else if (job.status === "failed") {
             finish(() => {
               this.phase = "error";
-              this.errorMsg = "Permavault couldn't finish this capture. It's safe in your local library.";
+              this.errorMsg = t("popup.error.jobFailed");
               this.closeJobChannel();
             });
           }
@@ -1081,8 +1082,7 @@ class PermavaultPopup extends LitElement {
           finish(() => {
             if (!this.privateSelected) console.warn("upload job failed", data);
             this.phase = "error";
-            this.errorMsg =
-              "Permavault couldn't finish this capture. It's safe in your local library.";
+            this.errorMsg = t("popup.error.jobFailed");
             this.closeJobChannel();
           }),
         onWsError: () => { void checkDurableStatus(); },
@@ -1122,7 +1122,7 @@ class PermavaultPopup extends LitElement {
     this.checkoutBusy = true;
     this.errorMsg = "";
     try { this.openTab(await makePermanent(this.uploadId)); }
-    catch (error) { this.errorMsg = error instanceof Error ? error.message : "Checkout didn't open. Check History to continue."; }
+    catch (error) { this.errorMsg = error instanceof Error ? error.message : t("api.checkoutFailed"); }
     finally { this.checkoutBusy = false; }
   }
 
@@ -1177,11 +1177,11 @@ class PermavaultPopup extends LitElement {
   }
 
   async onSetAsidePending() {
-    if (!window.confirm("Set aside this capture? It stays in your local library. If it was already sent, check History.")) return;
+    if (!window.confirm(t("popup.setAside.confirm"))) return;
     try {
       await clearPending();
     } catch {
-      this.errorMsg = "We couldn't set aside your last capture. Open your local library to download it.";
+      this.errorMsg = t("popup.error.setAsideFailed");
       return;
     }
     this.resetForNext(false);
@@ -1305,9 +1305,9 @@ class PermavaultPopup extends LitElement {
       return "";
     }
     if (this.balanceUnlimited) {
-      return "Captures included";
+      return t("popup.idle.capturesIncluded");
     }
-    return `${this.balance} ${this.balance === 1 ? "capture" : "captures"} left`;
+    return plural(this.balance, { one: "popup.idle.capturesLeft.one", other: "popup.idle.capturesLeft.other" });
   }
 
   get outOfCaptures() {
@@ -1316,42 +1316,43 @@ class PermavaultPopup extends LitElement {
 
   get captureStatusLine() {
     if (this.waitingForStart) {
-      return "Starting… the page will reload.";
+      return t("popup.capture.starting");
     }
     if (this.stopping || this.stopRequested) {
-      return "Finishing up…";
+      return t("popup.capture.finishing");
     }
+    // behaviorMsg is the page behavior's own progress text, from the recorder (English only).
     switch (this.behaviorState) {
       case BEHAVIOR_WAIT_LOAD:
-        return "Loading the page…";
+        return t("popup.capture.loading");
       case BEHAVIOR_DONE:
-        return "Finishing up…";
+        return t("popup.capture.finishing");
       case BEHAVIOR_RUNNING:
-        return this.behaviorMsg || "Saving the page…";
+        return this.behaviorMsg || t("popup.capture.saving");
       case BEHAVIOR_READY_START:
-        return "Getting the page ready…";
+        return t("popup.capture.gettingReady");
       case BEHAVIOR_PAUSED:
-        return this.behaviorMsg || "Paused.";
+        return this.behaviorMsg || t("popup.capture.paused");
       default:
-        return this.behaviorMsg || "Saving the page…";
+        return this.behaviorMsg || t("popup.capture.saving");
     }
   }
 
   get accountLabel() {
-    return this.accountEmail || "Signed in";
+    return this.accountEmail || t("popup.header.signedIn");
   }
 
   /** The main button on the package screen says what it will do next. */
   get packageButtonLabel() {
     const size = this.waczBlob?.size || 0;
-    if (this.privateSelected) return "Save privately";
+    if (this.privateSelected) return t("popup.button.savePrivately");
     if (size > STANDARD_BYTES) {
       const paying = this.largeState?.orderId || this.largeState?.paidEarlier;
-      if (this.largeBusy && !paying) return "Getting your price…";
-      return paying || this.balanceUnlimited ? "Upload now" : "See price";
+      if (this.largeBusy && !paying) return t("popup.button.gettingPrice");
+      return paying || this.balanceUnlimited ? t("popup.button.uploadNow") : t("popup.button.seePrice");
     }
-    if (size > ARTICLE_BYTES) return this.balanceUnlimited ? "Upload now" : "Use 1 capture and save";
-    return "Save this page";
+    if (size > ARTICLE_BYTES) return this.balanceUnlimited ? t("popup.button.uploadNow") : t("popup.button.useCapture");
+    return t("popup.button.savePage");
   }
 
   // -----------------------------------------------------------------------
@@ -2278,7 +2279,7 @@ class PermavaultPopup extends LitElement {
               <div class="account">
                 <span class="wallet" title="${this.accountLabel}">${this.accountLabel}</span>
                 <button class="tint small" @click=${this.onSignOut}>
-                  Sign out
+                  ${t("popup.header.signOut")}
                 </button>
               </div>
             `
@@ -2290,8 +2291,8 @@ class PermavaultPopup extends LitElement {
   renderFooter() {
     return html`
       <footer>
-        <button class="tint medium" @click=${this.onOpenVault}>${icon("external", 16)}Open Permavault</button>
-        <button class="tint medium" @click=${this.onOpenLibrary}>${icon("folder", 16)}Local library</button>
+        <button class="tint medium" @click=${this.onOpenVault}>${icon("external", 16)}${t("popup.footer.openPermavault")}</button>
+        <button class="tint medium" @click=${this.onOpenLibrary}>${icon("folder", 16)}${t("popup.footer.localLibrary")}</button>
       </footer>
     `;
   }
@@ -2354,9 +2355,9 @@ class PermavaultPopup extends LitElement {
     switch (this.phase) {
       case "capturing":
         // Step names only: the page's own progress messages change too often to read aloud.
-        return this.stopping || this.stopRequested ? "Finishing up…" : "Saving the page…";
+        return this.stopping || this.stopRequested ? t("popup.capture.finishing") : t("popup.capture.saving");
       case "review-capture":
-        return "Your capture is ready";
+        return t("popup.review.title");
       case "packaging":
         return this.packagingLine;
       case "uploading":
@@ -2364,27 +2365,27 @@ class PermavaultPopup extends LitElement {
       case "done":
         return this.doneTitle;
       case "out-of-captures":
-        return "No captures left";
+        return t("popup.outOfCaptures.title");
       case "error":
-        return "We couldn't finish this";
+        return t("popup.error.title");
       default:
         return "";
     }
   }
 
   get packagingLine() {
-    return this.privateSelected ? "Sealing in your browser…" : "Preparing your capture…";
+    return this.privateSelected ? t("popup.packaging.sealing") : t("popup.packaging.preparing");
   }
 
   get uploadingLine() {
-    return this.uploadStage === "processing" ? "Finishing on Permavault…" : "Sending to Permavault…";
+    return this.uploadStage === "processing" ? t("popup.uploading.finishing") : t("popup.uploading.sending");
   }
 
   get doneTitle() {
-    if (this.doneKind === "staged") return this.privateSelected ? "Saved privately for 7 days" : "Saved free for 7 days";
-    if (this.doneKind === "existing") return "Already saved permanently";
-    if (this.doneKind === "vault") return "Sent to permanent storage";
-    return "Check History for the result";
+    if (this.doneKind === "staged") return this.privateSelected ? t("popup.done.stagedPrivate") : t("popup.done.staged");
+    if (this.doneKind === "existing") return t("popup.done.existing");
+    if (this.doneKind === "vault") return t("popup.done.vault");
+    return t("popup.done.checkHistory");
   }
 
   /** The main action's icon, beside its label. */
@@ -2432,15 +2433,15 @@ class PermavaultPopup extends LitElement {
           <section class="card">
             <div class="hero">
               ${this.heroTile("package")}
-              <div class="panel-title">No captures left</div>
-              <p class="panel-sub">Your page is safe in this browser.</p>
+              <div class="panel-title">${t("popup.outOfCaptures.title")}</div>
+              <p class="panel-sub">${t("popup.error.pageSafe")}</p>
             </div>
             <div class="stack">
               <button class="primary" @click=${this.onBuyCaptures}>
-                ${this.lead("external")}Buy captures
+                ${this.lead("external")}${t("popup.outOfCaptures.buy")}
               </button>
               <button class="secondary" @click=${this.onTryAgain}>
-                ${icon("refresh", 18)}Try again
+                ${icon("refresh", 18)}${t("popup.error.tryAgain")}
               </button>
             </div>
           </section>
@@ -2452,16 +2453,16 @@ class PermavaultPopup extends LitElement {
           <section class="card">
             <div class="hero">
               ${this.heroTile("alert", "fail")}
-              <div class="panel-title">We couldn't finish this</div>
+              <div class="panel-title">${t("popup.error.title")}</div>
               <p class="panel-sub">
-                ${this.errorMsg || "Your page is safe in this browser."}
+                ${this.errorMsg || t("popup.error.pageSafe")}
               </p>
             </div>
             <div class="stack">
               <button class="primary" @click=${this.onTryAgain}>
-                ${this.lead("refresh")}Try again
+                ${this.lead("refresh")}${t("popup.error.tryAgain")}
               </button>
-              <button class="secondary" @click=${this.onOpenLibrary}>${icon("folder", 18)}Open local library</button>
+              <button class="secondary" @click=${this.onOpenLibrary}>${icon("folder", 18)}${t("popup.error.openLibrary")}</button>
             </div>
           </section>
         `;
@@ -2477,61 +2478,61 @@ class PermavaultPopup extends LitElement {
     const otherAccount = this.pendingAccountMismatch && !claimable && Boolean(this.walletAddress);
     const canUpload = Boolean(this.walletAddress) && !this.pendingAccountMismatch;
     let line: unknown = "";
-    if (!this.walletAddress) line = "Sign in to make it permanent, or download it.";
-    else if (claimable) line = "You saved this before signing in. Add it to this account to make it permanent.";
-    else if (otherAccount) line = html`Saved under another account. Sign in to it to upload. ${this.info("Nothing is spent on this account.")}`;
-    else if (this.privateSelected) line = "Sealed and ready. Free for 7 days, then $1.99 to make permanent.";
+    if (!this.walletAddress) line = t("popup.review.signInOrDownload");
+    else if (claimable) line = t("popup.review.claimable");
+    else if (otherAccount) line = html`${t("popup.review.otherAccount")} ${this.info(t("popup.review.otherAccountTip"))}`;
+    else if (this.privateSelected) line = t("popup.review.privateReady", { price: formatUsd(PRIVATE_ARTICLE_PRICE_CENTS) });
     else if (large) line = "";
-    else if (size > ARTICLE_BYTES) line = this.balanceUnlimited ? "Saved permanently. Anyone with its link can view it."
-      : html`Over 10 MB, so this uses 1 prepaid capture ($4.99 each). ${this.info("Saved permanently. Anyone with its link can view it.")}`;
-    else line = "Free for 7 days, then $0.99 to make permanent.";
+    else if (size > ARTICLE_BYTES) line = this.balanceUnlimited ? t("popup.review.permanentPublic")
+      : html`${t("popup.review.usesCapture", { price: formatUsd(CAPTURE_PRICE_CENTS) })} ${this.info(t("popup.review.permanentPublic"))}`;
+    else line = t("popup.review.freeThenPay", { price: formatUsd(ARTICLE_PRICE_CENTS) });
     const keepsUntilPaid = canUpload && large && !this.balanceUnlimited && !this.largeState?.orderId && !this.largeState?.paidEarlier;
     return html`<section class="card">
       <div class="review-head">
         ${this.heroTile("package", "small")}
-        <div class="panel-title">Your capture is ready</div>
-        ${large ? this.info("Over 100 MB, so it is priced by size. Closing the popup pauses the upload; reopen it to carry on.") : ""}
+        <div class="panel-title">${t("popup.review.title")}</div>
+        ${large ? this.info(t("popup.review.largeTip")) : ""}
       </div>
       <div class="facts">
-        ${this.sourceUrl && !this.privateSelected ? html`<div class="fact"><span class="fact-label">Page</span><span class="fact-value" title="${this.sourceUrl}">${this.sourceUrl}</span></div>` : ""}
-        <div class="fact"><span class="fact-label">Size</span><span class="fact-value">${(size / 1024 / 1024).toFixed(2)} MB</span></div>
-        ${this.largeQuote !== null && !this.largeState?.paidEarlier ? html`<div class="fact"><span class="fact-label">Total</span><strong class="fact-value">$${(this.largeQuote / 100).toFixed(2)}</strong></div>` : ""}
+        ${this.sourceUrl && !this.privateSelected ? html`<div class="fact"><span class="fact-label">${t("popup.review.page")}</span><span class="fact-value" title="${this.sourceUrl}">${this.sourceUrl}</span></div>` : ""}
+        <div class="fact"><span class="fact-label">${t("popup.review.size")}</span><span class="fact-value">${t("popup.review.sizeValue", { size: (size / 1024 / 1024).toFixed(2) })}</span></div>
+        ${this.largeQuote !== null && !this.largeState?.paidEarlier ? html`<div class="fact"><span class="fact-label">${t("popup.review.total")}</span><strong class="fact-value">${formatUsd(this.largeQuote)}</strong></div>` : ""}
       </div>
       ${line ? html`<p class="line"><span>${line}</span></p>` : ""}
-      ${keepsUntilPaid ? html`<p class="line kept">${icon("check", 14)}Kept in this browser until you pay.</p>` : ""}
-      ${this.largeState?.paidEarlier ? html`<p class="line kept">${icon("check", 14)}An earlier payment covers this. Nothing more to pay.</p>` : ""}
+      ${keepsUntilPaid ? html`<p class="line kept">${icon("check", 14)}${t("popup.review.keptUntilPaid")}</p>` : ""}
+      ${this.largeState?.paidEarlier ? html`<p class="line kept">${icon("check", 14)}${t("popup.review.paidEarlier")}</p>` : ""}
       ${this.errorMsg ? html`<p class="error-text">${this.errorMsg}</p>` : ""}
       <div class="stack">
-        ${claimable ? html`<button class="primary" @click=${this.onClaimLocalCapture}>Add to my account</button>` : ""}
+        ${claimable ? html`<button class="primary" @click=${this.onClaimLocalCapture}>${t("popup.review.addToAccount")}</button>` : ""}
         ${canUpload
           ? html`<button class="primary ${this.privateSelected ? "dark" : ""}" ?disabled=${this.largeBusy} @click=${this.uploadCapture}>${this.privateSelected ? this.lead("lock") : ""}${this.packageButtonLabel}</button>` : ""}
-        ${this.largeState?.checkoutUrl && canUpload ? html`<button class="secondary" @click=${() => this.openTab(this.largeState!.checkoutUrl!)}>${icon("external", 18)}Reopen checkout</button>` : ""}
-        ${!this.walletAddress ? html`<button class="primary" @click=${this.onEmailSignIn}>${this.lead("mail")}Sign in with email</button>${this.renderEmailGrant()}` : ""}
+        ${this.largeState?.checkoutUrl && canUpload ? html`<button class="secondary" @click=${() => this.openTab(this.largeState!.checkoutUrl!)}>${icon("external", 18)}${t("popup.review.reopenCheckout")}</button>` : ""}
+        ${!this.walletAddress ? html`<button class="primary" @click=${this.onEmailSignIn}>${this.lead("mail")}${t("popup.signIn.email")}</button>${this.renderEmailGrant()}` : ""}
       </div>
     </section>
     <div class="more">
-      <button @click=${this.onDownloadCapture}>${icon("download", 16)}<span class="label">${this.privateSelected ? "Download sealed copy" : "Download this capture"}</span>${icon("chevron", 14, "small chev")}</button>
-      <button title="It stays in your local library." @click=${this.onSetAsidePending}>${icon("record", 16)}<span class="label">Set aside this capture</span>${icon("chevron", 14, "small chev")}</button>
+      <button @click=${this.onDownloadCapture}>${icon("download", 16)}<span class="label">${this.privateSelected ? t("popup.review.downloadSealed") : t("popup.review.download")}</span>${icon("chevron", 14, "small chev")}</button>
+      <button title="${t("popup.review.setAsideTitle")}" @click=${this.onSetAsidePending}>${icon("record", 16)}<span class="label">${t("popup.review.setAside")}</span>${icon("chevron", 14, "small chev")}</button>
     </div>`;
   }
 
   renderEmailGrant() {
-    return this.emailGrant ? html`<p class="code-box">Enter this code on the website: <strong>${this.emailGrant.userCode}</strong>. Only approve a request you started here.</p>
-      <button class="secondary" ?disabled=${this.signingIn} @click=${this.onCheckEmailSignIn}>${icon("check", 18)}I've approved it</button>` : "";
+    return this.emailGrant ? html`<p class="code-box">${tParts("popup.signIn.code", { code: html`<strong>${this.emailGrant.userCode}</strong>` })}</p>
+      <button class="secondary" ?disabled=${this.signingIn} @click=${this.onCheckEmailSignIn}>${icon("check", 18)}${t("popup.signIn.approved")}</button>` : "";
   }
 
   renderSignedOut() {
     return html`
       <section class="card">
         <p class="tagline">
-          Save any page, with proof anyone can check.
+          ${t("popup.signedOut.tagline")}
         </p>
-        <button class="primary" ?disabled=${this.signingIn} @click=${this.onEmailSignIn}>${this.lead("mail")}Sign in with email</button>
-        <p class="helper">How sign-in works ${this.info("Sign in on the website, then enter the code shown here to approve this extension.")}</p>
+        <button class="primary" ?disabled=${this.signingIn} @click=${this.onEmailSignIn}>${this.lead("mail")}${t("popup.signIn.email")}</button>
+        <p class="helper">${t("popup.signIn.howItWorks")} ${this.info(t("popup.signIn.howItWorksTip"))}</p>
         ${this.renderEmailGrant()}
       </section>
-      <button class="secondary" ?disabled=${!this.canRecord} @click=${this.onArchiveClick}>${icon("download", 18)}Save to this browser only</button>
-      <details><summary><span class="start">${icon("key", 15)}Sign in with a key file</span>${icon("chevron", 14, "small chev")}</summary>
+      <button class="secondary" ?disabled=${!this.canRecord} @click=${this.onArchiveClick}>${icon("download", 18)}${t("popup.signedOut.localOnly")}</button>
+      <details><summary><span class="start">${icon("key", 15)}${t("popup.key.summary")}</span>${icon("chevron", 14, "small chev")}</summary>
       <div class="details-body">
       <label class="file-button">
         <input
@@ -2539,16 +2540,16 @@ class PermavaultPopup extends LitElement {
           accept=".json,application/json"
           @change=${this.onKeyFile}
         />
-        ${icon("upload", 15)}${this.signingIn ? "Signing in..." : "Choose key file"}
+        ${icon("upload", 15)}${this.signingIn ? t("popup.key.signingIn") : t("popup.key.choose")}
       </label>
       ${this.keyFileName
         ? html`<div class="file-name">${this.keyFileName}</div>`
         : ""}
-      <div class="or">or paste its contents</div>
+      <div class="or">${t("popup.key.or")}</div>
       <textarea
         rows="3"
-        placeholder="Paste the contents of your key file"
-        aria-label="Paste the contents of your key file"
+        placeholder="${t("popup.key.pastePlaceholder")}"
+        aria-label="${t("popup.key.pastePlaceholder")}"
         .value=${this.pastedKey}
         @input=${this.onPasteKey}
       ></textarea>
@@ -2557,10 +2558,10 @@ class PermavaultPopup extends LitElement {
         ?disabled=${this.signingIn || !this.pastedKey.trim()}
         @click=${this.onSignInClick}
       >
-        ${this.signingIn ? "Signing in..." : "Sign in"}
+        ${this.signingIn ? t("popup.key.signingIn") : t("popup.key.signIn")}
       </button>
       <p class="helper">
-        How key-file sign-in works ${this.info("Your key file is sent securely. Permavault keeps an encrypted copy while you are signed in, and this browser saves it to renew your sign-in.")}
+        ${t("popup.key.howItWorks")} ${this.info(t("popup.key.howItWorksTip"))}
       </p></div></details>
       ${this.keyError
         ? html`<p class="error-text">${this.keyError}</p>`
@@ -2576,7 +2577,7 @@ class PermavaultPopup extends LitElement {
           <span class="tile" aria-hidden="true">${icon("globe", 17)}</span>
           <div class="page-text">
             <div class="page-title" title="${this.pageTitle}">
-              ${this.pageTitle || "Current page"}
+              ${this.pageTitle || t("popup.idle.currentPage")}
             </div>
             <div class="page-url" title="${this.pageUrl}">
               ${this.pageUrl}
@@ -2591,30 +2592,30 @@ class PermavaultPopup extends LitElement {
   renderIdle() {
     return html`
       ${this.renderPageCard(this.balanceLine
-        ? html`<div class="balance-row"><span class="balance-label">Current page</span><span class="balance">${this.balanceLine}</span></div>`
+        ? html`<div class="balance-row"><span class="balance-label">${t("popup.idle.currentPage")}</span><span class="balance">${this.balanceLine}</span></div>`
         : "")}
       <label class="private-choice ${this.privateSelected ? "on" : ""}">
         <input type="checkbox" role="switch" .checked=${this.privateSelected}
           @change=${(event: Event) => { this.privateSelected = (event.target as HTMLInputElement).checked; this.errorMsg = ""; }} />
         <span class="tile" aria-hidden="true">${icon("lock", 16)}</span>
-        <span class="private-text"><strong>Private</strong><small>Sealed before upload. Only your vault can open it.</small></span>
+        <span class="private-text"><strong>${t("popup.idle.private")}</strong><small>${t("popup.idle.privateNote")}</small></span>
         <span class="switch" aria-hidden="true"></span>
       </label>
-      <p class="note"><button class="link" @click=${() => this.openTab(`${VAULT_HOME}/private`)}>How Private works</button></p>
-      ${this.privateSelected && !this.privateVaultReady ? html`<p class="note">${this.privateVaultMessage || "Checking your Private Vault…"} ${this.privateVaultMessage === VAULT_SETUP_MESSAGE ? html`<button class="link" @click=${() => this.openTab(`${VAULT_HOME}/settings`)}>Set up Private Vault</button>` : ""}</p>` : ""}
+      <p class="note"><button class="link" @click=${() => this.openTab(`${VAULT_HOME}/private`)}>${t("popup.idle.howPrivateWorks")}</button></p>
+      ${this.privateSelected && !this.privateVaultReady ? html`<p class="note">${this.privateVaultSetupNeeded ? t("private.vault.setupNeeded") : this.privateVaultMessage || t("popup.idle.checkingVault")} ${this.privateVaultSetupNeeded ? html`<button class="link" @click=${() => this.openTab(`${VAULT_HOME}/settings`)}>${t("popup.idle.setUpVault")}</button>` : ""}</p>` : ""}
       ${this.errorMsg ? html`<p class="error-text">${this.errorMsg}</p>` : ""}
       <button
         class="primary ${this.privateSelected ? "dark" : ""}"
         ?disabled=${!this.canRecord}
         @click=${this.onArchiveClick}
       >
-        ${this.lead(this.privateSelected ? "lock" : "record")}${this.privateSelected ? "Save privately" : "Save this page"}
+        ${this.lead(this.privateSelected ? "lock" : "record")}${this.privateSelected ? t("popup.idle.savePrivately") : t("popup.idle.savePage")}
       </button>
       ${!this.canRecord
-        ? html`<p class="note">This kind of page can't be saved.</p>`
+        ? html`<p class="note">${t("popup.idle.cannotSave")}</p>`
         : ""}
       ${this.outOfCaptures && !this.privateSelected
-        ? html`<p class="note">Pages up to 10 MB still save free for 7 days.</p>`
+        ? html`<p class="note">${t("popup.idle.freeStill")}</p>`
         : ""}
     `;
   }
@@ -2627,7 +2628,7 @@ class PermavaultPopup extends LitElement {
           <div class="status-text">${this.captureStatusLine}</div>
           ${this.numPending > 0
             ? html`<div class="sub-status">
-                ${this.numPending} ${this.numPending === 1 ? "item" : "items"} left
+                ${plural(this.numPending, { one: "popup.capture.itemsLeft.one", other: "popup.capture.itemsLeft.other" })}
               </div>`
             : ""}
         </div>
@@ -2636,7 +2637,7 @@ class PermavaultPopup extends LitElement {
           ?disabled=${this.stopping || this.stopRequested}
           @click=${this.onStopClick}
         >
-          ${icon("check", 18)}Finish now
+          ${icon("check", 18)}${t("popup.capture.finishNow")}
         </button>
       </section>
     `;
@@ -2653,41 +2654,41 @@ class PermavaultPopup extends LitElement {
         </div>
         ${this.uploadPercent !== null
           ? html`
-              <div class="progress ${this.privateSelected ? "private" : ""}" role="progressbar" aria-label="Upload progress" aria-valuenow="${this.uploadPercent}" aria-valuemin="0" aria-valuemax="100">
+              <div class="progress ${this.privateSelected ? "private" : ""}" role="progressbar" aria-label="${t("popup.uploading.progressLabel")}" aria-valuenow="${this.uploadPercent}" aria-valuemin="0" aria-valuemax="100">
                 <div
                   class="progress-fill"
                   style="width: ${this.uploadPercent}%"
                 ></div>
               </div>
-              <div class="sub-status note">${this.uploadPercent}%</div>
+              <div class="sub-status note">${t("popup.uploading.percent", { percent: this.uploadPercent })}</div>
             `
           : ""}
-        ${this.largeState?.orderId || this.largeState?.paidEarlier ? html`<p class="line kept">${icon("check", 14)}Paid. Keep this popup open until it finishes.</p>` : ""}
+        ${this.largeState?.orderId || this.largeState?.paidEarlier ? html`<p class="line kept">${icon("check", 14)}${t("popup.uploading.paidKeepOpen")}</p>` : ""}
       </section>
     `;
   }
 
   renderDone() {
-    const another = html`<button class="tint medium" @click=${this.onArchiveAnother}>${icon("record", 16)}Save another page</button>`;
+    const another = html`<button class="tint medium" @click=${this.onArchiveAnother}>${icon("record", 16)}${t("popup.done.saveAnother")}</button>`;
     if (this.doneKind === "staged") {
       const expiry = serverExpiryDate(this.stagedExpiresAt);
       const tip = this.info(this.privateSelected
-        ? "Make it permanent before then, or it is deleted. It stays sealed; only your vault can open it."
-        : "Make it permanent before then, or it is deleted. Once permanent, anyone with its link can view it.");
+        ? t("popup.done.stagedPrivateTip")
+        : t("popup.done.stagedTip"));
       return html`
         <section class="card">
           <div class="hero ${this.privateSelected ? "band" : ""}">
             ${this.heroTile(this.privateSelected ? "lock" : "clock", this.privateSelected ? "glass" : "temp")}
             <div class="panel-title">${this.doneTitle}</div>
             <p class="panel-sub">
-              <span>${expiry ? temporaryLine(expiry) : "Check History for when this save expires."}</span>
+              <span>${expiry ? temporaryLine(expiry) : t("popup.done.expiryUnknown")}</span>
               ${tip}
             </p>
           </div>
           <div class="stack">
-            ${this.uploadId ? html`<button class="primary ${this.privateSelected ? "dark" : ""}" title="${this.privateSelected ? "Opens Permavault to confirm and pay." : ""}" ?disabled=${this.checkoutBusy} @click=${this.onMakePermanent}>${this.privateSelected ? html`${this.lead("external")}Make permanent for $1.99` : "Make permanent for $0.99"}</button>` : ""}
+            ${this.uploadId ? html`<button class="primary ${this.privateSelected ? "dark" : ""}" title="${this.privateSelected ? t("popup.done.confirmAndPay") : ""}" ?disabled=${this.checkoutBusy} @click=${this.onMakePermanent}>${this.privateSelected ? html`${this.lead("external")}${t("popup.done.makePermanent", { price: formatUsd(PRIVATE_ARTICLE_PRICE_CENTS) })}` : t("popup.done.makePermanent", { price: formatUsd(ARTICLE_PRICE_CENTS) })}</button>` : ""}
             ${this.errorMsg ? html`<p class="error-text">${this.errorMsg}</p>` : ""}
-            <button class="secondary" @click=${this.onOpenHistory}>View in History</button>
+            <button class="secondary" @click=${this.onOpenHistory}>${t("popup.done.viewInHistory")}</button>
           </div>
         </section>
         ${another}
@@ -2700,11 +2701,11 @@ class PermavaultPopup extends LitElement {
             ${this.heroTile("check", "ok")}
             <div class="panel-title">${this.doneTitle}
               ${this.info(this.privateSelected
-                ? "It stays sealed. Open it from History with your Private Vault."
-                : "Its link can take a few minutes to work. History shows storage and proof status.")}</div>
+                ? t("popup.done.vaultPrivateTip")
+                : t("popup.done.vaultTip"))}</div>
           </div>
           <button class="primary ${this.privateSelected ? "dark" : ""}" @click=${this.onViewInVault}>
-            ${this.privateSelected ? this.lead("lock") : ""}Open in Permavault
+            ${this.privateSelected ? this.lead("lock") : ""}${t("popup.done.openInPermavault")}
           </button>
         </section>
         ${another}
@@ -2717,10 +2718,10 @@ class PermavaultPopup extends LitElement {
           ${this.heroTile("hourglass")}
           <div class="panel-title">${this.doneTitle}</div>
           <p class="panel-sub">
-            <span>We could not confirm it here.</span> ${this.info("History shows whether it finished, any 7-day deadline, and its proof.")}
+            <span>${t("popup.done.notConfirmed")}</span> ${this.info(t("popup.done.notConfirmedTip"))}
           </p>
         </div>
-        <button class="primary" @click=${this.onOpenHistory}>View in History</button>
+        <button class="primary" @click=${this.onOpenHistory}>${t("popup.done.viewInHistory")}</button>
       </section>
       ${another}
     `;
