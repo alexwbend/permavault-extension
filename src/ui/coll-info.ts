@@ -15,6 +15,7 @@ import { ItemInfo } from "replaywebpage";
 import wrRec from "../assets/icons/recLogo.svg";
 import { type WrRecItem } from "../types";
 import { icon } from "../icons";
+import { t, tParts } from "../i18n";
 
 const REPLAY_URL = "https://replayweb.page/";
 
@@ -211,7 +212,7 @@ class WrRecCollInfo extends ItemInfo {
     return html`
       <div class="columns">
         <div class="column is-3">
-          <p class="minihead">Name</p>
+          <p class="minihead">${t("item.name")}</p>
           <div class="name">
             <span class="tile" aria-hidden="true">${icon("globe", 15)}</span>
             <span class="subtitle">
@@ -225,36 +226,36 @@ class WrRecCollInfo extends ItemInfo {
         </div>
 
         <div class="column is-2">
-          <p class="minihead">Date Created</p>
+          <p class="minihead">${t("item.dateCreated")}</p>
           ${coll?.ctime ? new Date(coll.ctime).toLocaleString() : ""}
         </div>
         <div class="column is-1">
-          <p class="minihead">Total Size</p>
+          <p class="minihead">${t("item.totalSize")}</p>
           ${prettyBytes(Number(coll?.size || 0))}
         </div>
 
         <div class="column is-2">
-          <p class="minihead">Actions</p>
+          <p class="minihead">${t("item.actions")}</p>
           <div class="button-row is-flex">
             <a
               href="${apiPrefix}/c/${this.item
                 ?.id}/dl?format=wacz&amp;pages=all"
               class="button is-small icon-only"
-              title="Download WACZ"
+              title="${t("item.downloadWacz")}"
             >
               <span class="icon is-small">${icon("download", 15)}</span>
             </a>
             <button
               @click="${this.onShowImport}"
               class="button is-small icon-only"
-              title="Import File"
+              title="${t("item.importFile")}"
             >
               <span class="icon">${icon("upload", 15)}</span>
             </button>
             <button
               @click="${this.onShowStart}"
               class="button is-small icon-only"
-              title="Start Archiving"
+              title="${t("item.startArchiving")}"
             >
               <span class="icon">${icon("record", 15)}</span>
             </button>
@@ -264,7 +265,7 @@ class WrRecCollInfo extends ItemInfo {
         ${hasUpload
           ? html`
               <div class="column is-1">
-                <p class="minihead">Upload</p>
+                <p class="minihead">${t("item.upload")}</p>
                 <div class="button-row is-flex">
                   ${hasUpload ? this.renderBtrixUpload() : ""}
                 </div>
@@ -275,7 +276,7 @@ class WrRecCollInfo extends ItemInfo {
           ? html`
         </div>
           <div class="column">
-          <p class="minihead">Share (via IPFS)</p>
+          <p class="minihead">${t("item.shareIpfs")}</p>
           <div class="button-row is-flex">
           ${hasIpfs ? this.renderIPFSSharing() : ""}
           </div>
@@ -284,7 +285,7 @@ class WrRecCollInfo extends ItemInfo {
           : ""}
         ${coll?.loadUrl
           ? html` <div class="column is-3">
-              <p class="minihead">Imported From</p>
+              <p class="minihead">${t("item.importedFrom")}</p>
               ${coll.loadUrl}
               <a
                 @click="${
@@ -317,7 +318,7 @@ class WrRecCollInfo extends ItemInfo {
                   aria-haspopup="true"
                   aria-controls="dropdown-menu"
                 >
-                  <span>Sharing!</span>
+                  <span>${t("item.sharing")}</span>
                   <span class="icon">
                     <fa-icon .svg=${fasCaretUp}></fa-icon>
                   </span>
@@ -338,14 +339,14 @@ class WrRecCollInfo extends ItemInfo {
                     <span class="icon is-small">
                       <fa-icon .svg="${fasReshare}"></fa-icon>
                     </span>
-                    Reshare Latest
+                    ${t("item.reshare")}
                   </a>
                   <hr class="dropdown-divider" />
                   <a @click="${this.onCopyIPFSLink}" class="dropdown-item">
                     <span class="icon is-small">
                       <fa-icon size="0.8em" .svg="${fasShare}"></fa-icon>
                     </span>
-                    Copy IPFS URL
+                    ${t("item.copyIpfs")}
                   </a>
                   <a
                     @click="${this.onCopyGatewayLink}"
@@ -354,13 +355,13 @@ class WrRecCollInfo extends ItemInfo {
                     <span class="icon is-small">
                       <fa-icon size="0.8em" .svg="${fasShare}"></fa-icon>
                     </span>
-                    Copy Gateway Link
+                    ${t("item.copyGateway")}
                   </a>
                   <a @click="${this.onCopyRWPLink}" class="dropdown-item">
                     <span class="icon is-small">
                       <fa-icon size="0.8em" .svg="${fasShare}"></fa-icon>
                     </span>
-                    Copy Shareable ReplayWeb.page Link
+                    ${t("item.copyReplay")}
                   </a>
                 </div>
               </div>
@@ -378,7 +379,7 @@ class WrRecCollInfo extends ItemInfo {
             <span class="icon is-small">
               <fa-icon .svg="${fasX}"></fa-icon>
             </span>
-            <span>Stop Sharing</span>
+            <span>${t("item.stopSharing")}</span>
           </button>
         `
       : html`
@@ -390,7 +391,7 @@ class WrRecCollInfo extends ItemInfo {
               <span class="icon is-small">
                 <fa-icon .svg="${fasShare}"></fa-icon>
               </span>
-              <span>Start</span>
+              <span>${t("item.startSharing")}</span>
             </button>
             <progress
               value="${this.shareProgressSize}"
@@ -411,7 +412,7 @@ class WrRecCollInfo extends ItemInfo {
         <button
           @click="${this.onUpload}"
           class="button is-small"
-          title="Upload to Browsertrix"
+          title="${t("item.uploadBtrix")}"
         >
           <span class="icon">
             ${uploadTime && uploadId
@@ -447,36 +448,32 @@ class WrRecCollInfo extends ItemInfo {
     return html` <wr-modal
       bgClass="has-background-warning"
       @modal-closed="${() => (this.shareWarn = false)}"
-      title="Start Sharing?"
+      title="${t("item.shareWarn.title")}"
     >
       <div class="content is-size-7">
         <p>
-          Do you want to share all the content in "<i>${this.item?.title}</i>"
-          via IPFS, a peer-to-peer distributed storage network?
+          ${tParts("item.shareWarn.question", { title: html`<i>${this.item?.title}</i>` })}
         </p>
         <p>
-          Your archiving session will have a unique link which can be shared
-          with others to load and replay on-demand in ReplayWeb.page. This
-          feature is experimental and likely works best with smaller archives.
+          ${t("item.shareWarn.link")}
         </p>
-        <p>You can cancel sharing at any time.</p>
+        <p>${t("item.shareWarn.cancelAnyTime")}</p>
         <p>
           <b
-            >Once shared, this data leaves your computer and can be read by
-            others.</b
+            >${t("item.shareWarn.leaves")}</b
           >
         </p>
-        <p>If you do not wish to share this data, click Cancel.</p>
+        <p>${t("item.shareWarn.clickCancel")}</p>
       </div>
       <div class="content">
         <label class="checkbox" for="sharewarn">
           <input @change="${this.toggleShareWarn}" type="checkbox" />
-          Don't show this message again
+          ${t("item.shareWarn.dontShow")}
         </label>
       </div>
-      <button @click="${this.onPin}" class="button is-primary">Share</button>
+      <button @click="${this.onPin}" class="button is-primary">${t("item.shareWarn.share")}</button>
       <button @click="${() => (this.shareWarn = false)}" class="button">
-        Cancel
+        ${t("item.shareWarn.cancel")}
       </button>
     </wr-modal>`;
   }

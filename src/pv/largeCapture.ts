@@ -1,5 +1,6 @@
 import { createSHA256 } from "hash-wasm";
 import { authFetch, getAppOrigin } from "./auth";
+import { t } from "../i18n";
 import type { LargeCaptureState, PendingCapture } from "./pending";
 
 /** A refusal from the server, with its code (PV-536: the popup acts on some). */
@@ -12,7 +13,7 @@ async function json(path: string, body?: unknown, account?: string) {
   }, false, account);
   const data = await response.json();
   if (!response.ok) {
-    throw new ServerRefusal(data.message || "That didn't finish. Your capture is kept in this browser. Try again.",
+    throw new ServerRefusal(data.message || t("large.notFinished"),
       response.status, typeof data.error === "string" ? data.error : undefined);
   }
   return { status: response.status, data };
@@ -24,7 +25,7 @@ async function json(path: string, body?: unknown, account?: string) {
 export const PAYMENT_GONE = new Set(["LARGE_MEDIA_ORDER_REQUIRED", "ORDER_IN_USE", "ORDER_SIZE_MISMATCH"]);
 export function stripeUrl(value: string): string {
   const url = new URL(value);
-  if (url.protocol !== "https:" || url.hostname !== "checkout.stripe.com") throw new Error("Checkout didn't open. Check History before trying again.");
+  if (url.protocol !== "https:" || url.hostname !== "checkout.stripe.com") throw new Error(t("large.checkoutFailed"));
   return url.href;
 }
 /**
@@ -34,10 +35,10 @@ export function stripeUrl(value: string): string {
  */
 export async function quoteLargeCapture(size: number, account: string): Promise<{ amountCents: number; included: boolean }> {
   const { data } = await json("/archive/file/estimate", { fileSize: size, mimeType: "application/wacz" }, account);
-  if (data.estimate?.available === false) throw new Error("Storage is busy right now. Your capture is kept in this browser. Try again soon.");
+  if (data.estimate?.available === false) throw new Error(t("large.storageBusy"));
   if (data.estimate?.pricing !== "dynamic") return { amountCents: 0, included: true };
   const amountCents = data.estimate.quote?.amountCents;
-  if (!Number.isSafeInteger(amountCents) || amountCents <= 0) throw new Error("We couldn't get your price yet. Try again in a moment.");
+  if (!Number.isSafeInteger(amountCents) || amountCents <= 0) throw new Error(t("large.noPrice"));
   return { amountCents, included: false };
 }
 /**
@@ -67,7 +68,7 @@ export async function checkoutLargeCapture(size: number, state: LargeCaptureStat
     return { orderId: data.orderId as string, paidEarlier: true };
   }
   if (!response.ok) {
-    throw new ServerRefusal(data.message || "That didn't finish. Your capture is kept in this browser. Try again.",
+    throw new ServerRefusal(data.message || t("large.notFinished"),
       response.status, typeof data.error === "string" ? data.error : undefined);
   }
   const url = new URL(data.url);
@@ -75,7 +76,7 @@ export async function checkoutLargeCapture(size: number, state: LargeCaptureStat
     url.searchParams.get("session_id") === data.sessionId && typeof data.sessionId === "string" && data.sessionId.length > 0 &&
     [...url.searchParams.keys()].length === 1 && !url.hash;
   const checkoutUrl = paidReturn ? url.href : stripeUrl(data.url);
-  if (typeof data.orderId !== "string" || !data.orderId || typeof data.sessionId !== "string" || !data.sessionId) throw new Error("Checkout didn't open. Check History before trying again.");
+  if (typeof data.orderId !== "string" || !data.orderId || typeof data.sessionId !== "string" || !data.sessionId) throw new Error(t("large.checkoutFailed"));
   return { orderId: data.orderId as string, checkoutSessionId: data.sessionId as string,
     checkoutUrl, amountCents: data.quote.amountCents as number };
 }
@@ -118,12 +119,12 @@ export async function uploadLargeCapture(capture: PendingCapture, state: LargeCa
   const path = `/archive/file/session/${encodeURIComponent(state.sessionId!)}`;
   const { data: session } = await json(path, undefined, capture.account);
   if (session.status === "completing" || session.status === "done") return { status: 202, json: { jobId: state.jobId } };
-  if (session.status !== "open") throw new Error("This upload can't continue. Check History, then email hello@permavault.xyz before paying again.");
+  if (session.status !== "open") throw new Error(t("large.cannotContinue"));
   let offset = session.offset;
   const chunkSize = session.chunkSize;
   if (!Number.isSafeInteger(offset) || offset < 0 || offset > capture.blob.size || session.size !== capture.blob.size ||
       !Number.isSafeInteger(chunkSize) || chunkSize <= 0 || chunkSize > 16 * 1024 * 1024) {
-    throw new Error("This upload doesn't match your saved capture. Check History before trying again.");
+    throw new Error(t("large.mismatch"));
   }
   while (offset < capture.blob.size) {
     const end = Math.min(offset + chunkSize, capture.blob.size);
@@ -132,13 +133,13 @@ export async function uploadLargeCapture(capture: PendingCapture, state: LargeCa
     }, false, capture.account);
     // On an ambiguous reply stop. Reopening/retrying reads the server offset first.
     const data = await response.json();
-    if (!response.ok || data.offset !== end) throw new Error("Upload paused. Your capture is kept in this browser. Press Upload now to resume.");
+    if (!response.ok || data.offset !== end) throw new Error(t("large.uploadPaused"));
     offset = end;
     progress(Math.round(offset / capture.blob.size * 100));
   }
   const response = await authFetch(`${path}/complete`, { method: "POST" }, false, capture.account);
   const data = await response.json();
   if (response.status === 409 && data.error === "SESSION_NOT_OPEN") return { status: 202, json: { jobId: state.jobId } };
-  if (!response.ok) throw new Error(data.message || "We couldn't confirm it finished. Check History before saving again.");
+  if (!response.ok) throw new Error(data.message || t("large.unconfirmed"));
   return { status: response.status, json: data };
 }

@@ -17,6 +17,7 @@ import prettyBytes from "pretty-bytes";
 import { Item } from "replaywebpage";
 
 import wrRec from "../assets/icons/recLogo.svg";
+import { t } from "../i18n";
 
 //============================================================================
 class WrRecColl extends Item {
@@ -147,8 +148,8 @@ class WrRecColl extends Item {
         class="${!isDropdown
           ? "button narrow is-borderless"
           : "dropdown-item is-hidden-tablet"}"
-        title="Start Archiving"
-        aria-label="Start Archiving"
+        title="${t("coll.startArchiving")}"
+        aria-label="${t("coll.startArchiving")}"
         aria-controls="record"
         @click="${this.onShowStart}"
         @keyup="${clickOnSpacebarPress}"
@@ -176,8 +177,8 @@ class WrRecColl extends Item {
           id="fullscreen"
           @click="${this.onFullscreenToggle}"
           @keyup="${clickOnSpacebarPress}"
-          title="${this.isFullscreen ? "Exit Full Screen" : "Full Screen"}"
-          aria-label="${this.isFullscreen ? "Exit Fullscreen" : "Fullscreen"}"
+          title="${this.isFullscreen ? t("coll.exitFullScreen") : t("coll.fullScreen")}"
+          aria-label="${this.isFullscreen ? t("coll.exitFullscreenLabel") : t("coll.fullscreenLabel")}"
         >
           <span class="icon is-small">
             <fa-icon
@@ -188,7 +189,7 @@ class WrRecColl extends Item {
             ></fa-icon>
           </span>
         </a>
-        <span class="rec-button" title="Archiving">
+        <span class="rec-button" title="${t("coll.archiving")}">
           <span class="dot"></span>
           <span class="size-label">${prettyBytes(this.totalSize)}</span>
         </span>
@@ -198,7 +199,7 @@ class WrRecColl extends Item {
               @click="${this.onEmbedFinish}"
               type="button"
             >
-              Finish
+              ${t("coll.finish")}
             </button>`
           : html`
               <a
@@ -207,7 +208,7 @@ class WrRecColl extends Item {
                 download="my-archive.wacz"
                 href="${this.getDownloadUrl()}"
                 target="_blank"
-                >Download</a
+                >${t("coll.download")}</a
               >
             `}
       </div>

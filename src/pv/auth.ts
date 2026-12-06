@@ -1,6 +1,7 @@
 // Dedicated extension sessions. The generation fences every asynchronous
 // authentication attempt and reply, including persisted state across popups.
 import { getLocalOption, setLocalOption, removeLocalOption } from "../localstorage";
+import { t } from "../i18n";
 const DEFAULT_API_BASE = "https://app.permavault.xyz/api";
 export const VAULT_HOME = "https://app.permavault.xyz";
 export type PvSession = { token: string; expiresAt: number; walletAddress: string; generation?: string; jwk?: unknown; email?: string };
@@ -13,7 +14,7 @@ export async function beginAuthAttempt(): Promise<string> {
   return generation;
 }
 export async function assertAuthGeneration(generation: string): Promise<void> {
-  if (await authGeneration() !== generation) throw new Error("Your sign-in changed. Sign in again.");
+  if (await authGeneration() !== generation) throw new Error(t("auth.signInChanged"));
 }
 function jwtPayload(token: string): Record<string, unknown> {
   try {
@@ -90,7 +91,7 @@ export async function signInWithJwk(jwk: unknown, expectedGeneration?: string): 
 export async function authFetch(path: string, init: RequestInit = {}, retried = false, expectedAccount?: string): Promise<Response> {
   const session = await getStoredSession();
   if (!session) throw new Error("not_signed_in");
-  if (expectedAccount && session.walletAddress !== expectedAccount) throw new Error("You switched accounts. Sign in to the account that saved this capture.");
+  if (expectedAccount && session.walletAddress !== expectedAccount) throw new Error(t("auth.switchedAccounts"));
   const generation = session.generation || "legacy";
   const base = await getApiBase();
   const headers = new Headers(init.headers || {}); headers.set("Authorization", `Bearer ${session.token}`);
@@ -101,7 +102,7 @@ export async function authFetch(path: string, init: RequestInit = {}, retried = 
   if (rotated) await storeSession({ ...session, token: rotated, expiresAt: Number(jwtPayload(rotated).exp || 0) * 1000 }, generation);
   if (response.status === 401 && !retried && session.jwk) {
     const refreshed = await signInWithJwk(session.jwk, generation);
-    if (refreshed.walletAddress !== session.walletAddress) throw new Error("Your sign-in changed. Sign in again.");
+    if (refreshed.walletAddress !== session.walletAddress) throw new Error(t("auth.signInChanged"));
     return authFetch(path, init, true, expectedAccount || session.walletAddress);
   }
   // Native API callers consume JSON asynchronously. Account changes while the

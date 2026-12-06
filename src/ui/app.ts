@@ -16,6 +16,8 @@ import type { PropertyValues } from "lit";
 import { carton, themeElement } from "./carton";
 import { icon } from "../icons";
 import { VAULT_HOME } from "../pv/auth";
+import { t, plural, tParts } from "../i18n";
+import { detectLanguage } from "../i18n/detect";
 
 import wrRec from "../assets/icons/recLogo.svg";
 import permavaultMark from "../../assets/permavault-mark.svg";
@@ -39,6 +41,14 @@ const DEFAULT_BTRIX_URL = "https://app.browsertrix.com";
 // Every ReplayWeb.page part of the library takes the Carton layer too.
 for (const tag of ["wr-modal", "wr-item", "wr-item-index", "wr-item-info", "wr-loader", "wr-coll-replay", "wr-coll-resources", "wr-page-view", "wr-page-entry", "wr-gdrive", "wr-chooser", "wr-sorter", "wr-rec-coll", "wr-rec-coll-info", "wr-rec-coll-index", "wr-btrix-upload", "archive-web-page"]) {
   themeElement(tag);
+}
+
+/** Draw every Lit element under root again, so a language chosen after the first render shows everywhere. */
+function requestUpdateDeep(root: ParentNode) {
+  for (const element of Array.from(root.querySelectorAll("*"))) {
+    (element as Element & { requestUpdate?: () => void }).requestUpdate?.();
+    if (element.shadowRoot) requestUpdateDeep(element.shadowRoot);
+  }
 }
 
 //============================================================================
@@ -247,6 +257,12 @@ class ArchiveWebApp extends ReplayWebApp {
 
   firstUpdated() {
     this.embed = this.pageParams.get("embed") || "";
+
+    // PV-657: pick the reader's language, then draw the library again in it.
+    void detectLanguage().then(() => {
+      this.requestUpdate();
+      requestUpdateDeep(this.renderRoot);
+    }, () => {});
 
     if (this.embed) {
       return super.firstUpdated();
@@ -595,7 +611,7 @@ class ArchiveWebApp extends ReplayWebApp {
     // ReplayWeb.page names its home link after itself; this library is Permavault's.
     this.renderRoot
       .querySelector(".wr-logo-item")
-      ?.setAttribute("aria-label", "Permavault local library");
+      ?.setAttribute("aria-label", t("app.nav.libraryLabel"));
   }
 
   renderNavEnd() {
@@ -605,7 +621,7 @@ class ArchiveWebApp extends ReplayWebApp {
         rel="noopener"
         class="navbar-item is-size-6"
       >
-        ${icon("external", 15)}<span>User Guide</span>
+        ${icon("external", 15)}<span>${t("app.nav.userGuide")}</span>
       </a>
       <a
         href="?about"
@@ -617,13 +633,13 @@ class ArchiveWebApp extends ReplayWebApp {
           }
         }"
         class="navbar-item is-size-6"
-        >About
+        >${t("app.nav.about")}
       </a>`;
   }
 
   renderNavBrand() {
     return html`<img class="brand-logo" src="./permavault-logo.svg" alt="" />
-      <span class="lib-chip">Local library</span>`;
+      <span class="lib-chip">${t("app.nav.libraryChip")}</span>`;
   }
 
   renderHomeIndex() {
@@ -634,41 +650,40 @@ class ArchiveWebApp extends ReplayWebApp {
             <div class="buttons home-actions">
               <button
                 class="button is-small is-primary no-pad-mobile"
-                title="New Archiving Session"
+                title="${t("app.home.newSession")}"
                 @click="${
                   // @ts-expect-error - TS2339 - Property 'showNew' does not exist on type 'ArchiveWebApp'.
                   () => (this.showNew = "show")
                 }"
               >
                 <span class="icon">${icon("plus", 16)}</span>
-                <span class="is-hidden-mobile">New Archiving Session</span>
+                <span class="is-hidden-mobile">${t("app.home.newSession")}</span>
               </button>
               <button
                 class="button is-small no-pad-mobile"
-                title="Import File"
+                title="${t("app.home.importFile")}"
                 @click="${() => (this.showImport = true)}"
               >
                 <span class="icon">${icon("upload", 16)}</span>
-                <span class="is-hidden-mobile">Import File</span>
+                <span class="is-hidden-mobile">${t("app.home.importFile")}</span>
               </button>
               <button
                 class="button is-small no-pad-mobile"
-                title="Start Archiving"
+                title="${t("app.home.startArchiving")}"
                 ?disabled="${!this.colls}"
                 @click="${this.onShowStart}"
               >
                 <span class="icon">${icon("record", 16)}</span>
-                <span class="is-hidden-mobile">Start Archiving</span>
+                <span class="is-hidden-mobile">${t("app.home.startArchiving")}</span>
               </button>
               <div class="rightbar">
                 <div class="infomsg is-hidden-mobile">
-                  The Permavault ${IS_APP ? "App" : "Extension"} allows you to
-                  archive webpages directly in your browser!
+                  ${IS_APP ? t("app.home.intro.app") : t("app.home.intro.extension")}
                 </div>
                 <button
                   class="button is-small settings-button"
-                  title="Settings"
-                  aria-label="Settings"
+                  title="${t("app.home.settings")}"
+                  aria-label="${t("app.home.settings")}"
                   @click="${() => (this.showSettings = true)}"
                 >
                   ${icon("settings", 16)}
@@ -680,8 +695,8 @@ class ArchiveWebApp extends ReplayWebApp {
       </section>
 
       <wr-rec-coll-index
-        dateName="Date Created"
-        headerName="Archived Items"
+        dateName="${t("app.home.dateCreated")}"
+        headerName="${t("app.home.archivedItems")}"
         .shareOpts=${{ ipfsOpts: this.ipfsOpts, btrixOpts: this.btrixOpts }}
         @show-start=${this.onShowStart}
         @show-import=${this.onShowImport}
@@ -780,9 +795,9 @@ class ArchiveWebApp extends ReplayWebApp {
         // @ts-expect-error - TS2551 - Property 'showStartRecord' does not exist on type 'ArchiveWebApp'. Did you mean 'onStartRecord'?
         () => (this.showStartRecord = false)
       }"
-      title="Start Archiving"
+      title="${t("app.home.startArchiving")}"
     >
-      ${this.renderCollList("Save To:")}
+      ${this.renderCollList(t("app.start.saveTo"))}
       <div class="field">
         <label class="checkbox is-size-7">
           <input
@@ -793,7 +808,7 @@ class ArchiveWebApp extends ReplayWebApp {
               (e) => (this.autorun = e.currentTarget.checked)
             }"
           />
-          Start With Autopilot
+          ${t("app.start.autopilot")}
         </label>
       </div>
 
@@ -813,7 +828,7 @@ class ArchiveWebApp extends ReplayWebApp {
                 // @ts-expect-error - TS2339 - Property 'recordUrl' does not exist on type 'ArchiveWebApp'.
                 this.recordUrl
               }"
-              placeholder="Enter a URL to Start Archiving"
+              placeholder="${t("app.start.urlPlaceholder")}"
             />
           </p>
           <div class="control">
@@ -828,14 +843,14 @@ class ArchiveWebApp extends ReplayWebApp {
                   .svg="${wrRec}"
                 ></fa-icon>
               </span>
-              <span>Go!</span>
+              <span>${t("app.start.go")}</span>
             </button>
           </div>
         </div>
         ${IS_APP
           ? html` <label class="checkbox">
               <input id="preview" type="checkbox" /><span
-                >&nbsp;Start in Preview Mode (without archiving.)</span
+                >&nbsp;${t("app.start.preview")}</span
               >
             </label>`
           : ""}
@@ -849,7 +864,7 @@ class ArchiveWebApp extends ReplayWebApp {
         // @ts-expect-error - TS2339 - Property 'showNew' does not exist on type 'ArchiveWebApp'.
         () => (this.showNew = null)
       }"
-      title="New Archiving Session"
+      title="${t("app.home.newSession")}"
     >
       <form @submit="${this.onNewColl}" class="create-new">
         <div class="field has-addons">
@@ -860,7 +875,7 @@ class ArchiveWebApp extends ReplayWebApp {
               name="new-title"
               class="input"
               required
-              placeholder="Give this archiving session a name"
+              placeholder="${t("app.new.placeholder")}"
             />
           </p>
           <div class="control">
@@ -875,7 +890,7 @@ class ArchiveWebApp extends ReplayWebApp {
                 this.showNew === "loading"
               }"
             >
-              Create
+              ${t("app.new.create")}
             </button>
           </div>
         </div>
@@ -887,7 +902,7 @@ class ArchiveWebApp extends ReplayWebApp {
     return html` <wr-modal
       style="--modal-width: 740px"
       @modal-closed="${() => (this.showImport = false)}"
-      title="Import File"
+      title="${t("app.home.importFile")}"
     >
       <wr-chooser
         style="flex: auto"
@@ -913,10 +928,9 @@ class ArchiveWebApp extends ReplayWebApp {
                   (this.isImportExisting = e.currentTarget.checked)
               }"
             />
-            Add to an existing archived
-            item${
+            ${
               // @ts-expect-error - TS2339 - Property 'isImportExisting' does not exist on type 'ArchiveWebApp'.
-              this.isImportExisting ? ":" : ""
+              this.isImportExisting ? t("app.import.addExistingTo") : t("app.import.addExisting")
             }
           </label>
         </div>
@@ -931,13 +945,13 @@ class ArchiveWebApp extends ReplayWebApp {
   renderIPFSShareFailedModal() {
     return html`<wr-modal
       @modal-closed="${() => (this.showIpfsShareFailed = false)}"
-      title="IPFS Connection Failed"
+      title="${t("app.ipfsFailed.title")}"
     >
       <div>
         <p>
-          Sorry, IPFS sharing / unsharing failed as IPFS could not be reached.
+          ${t("app.ipfsFailed.body")}
         </p>
-        <p>(Check the IPFS settings and try again.)</p>
+        <p>${t("app.ipfsFailed.hint")}</p>
       </div>
     </wr-modal>`;
   }
@@ -960,37 +974,37 @@ class ArchiveWebApp extends ReplayWebApp {
         case "progressing":
           return html`
             <button @click="${this.onDownloadCancel}" class="button is-danger">
-              Cancel Download
+              ${t("app.download.cancel")}
             </button>
           `;
 
         case "interrupted":
           return html`
             <p class="has-text-weight-bold has-text-danger">
-              The download was interrupted
+              ${t("app.download.interrupted")}
             </p>
             <button @click="${this.onDownloadCancel}" class="button">
-              Close
+              ${t("app.download.close")}
             </button>
           `;
 
         case "cancelled":
           return html`
             <p class="has-text-weight-bold has-text-danger">
-              The download was canceled
+              ${t("app.download.cancelled")}
             </p>
             <button @click="${this.onDownloadCancel}" class="button">
-              Close
+              ${t("app.download.close")}
             </button>
           `;
 
         case "completed":
           return html`
             <p class="has-text-weight-bold has-text-primary">
-              Download Completed!
+              ${t("app.download.completed")}
             </p>
             <button @click="${this.onDownloadCancel}" class="button">
-              Close
+              ${t("app.download.close")}
             </button>
           `;
       }
@@ -1003,34 +1017,31 @@ class ArchiveWebApp extends ReplayWebApp {
         // @ts-expect-error - TS2551 - Property 'showDownloadProgress' does not exist on type 'ArchiveWebApp'. Did you mean 'onDownloadProgress'?
         () => (this.showDownloadProgress = false)
       }"
-      title="Download Progress"
+      title="${t("app.download.title")}"
     >
       <div class="dl-progress">
         <div>
-          Downloading to:
-          <i
+          ${tParts("app.download.to", { filename: html`<i
             >${
               // @ts-expect-error - TS2339 - Property 'download' does not exist on type 'ArchiveWebApp'.
               this.download.filename
             }</i
-          >
+          >` })}
         </div>
         <div>
-          Size Downloaded:
-          <b
+          ${tParts("app.download.size", { size: html`<b
             >${
               // @ts-expect-error - TS2339 - Property 'download' does not exist on type 'ArchiveWebApp'.
               prettyBytes(this.download.currSize)
             }</b
-          >
+          >` })}
         </div>
         <div>
-          Time Elapsed:
-          ${
+          ${plural(
             // @ts-expect-error - TS2339 - Property 'download' does not exist on type 'ArchiveWebApp'.
-            Math.round(Date.now() / 1000 - this.download.startTime)
-          }
-          seconds
+            Math.round(Date.now() / 1000 - this.download.startTime),
+            { one: "app.download.elapsed.one", other: "app.download.elapsed.other", few: "app.download.elapsed.few", many: "app.download.elapsed.many" },
+          )}
         </div>
 
         <div class="has-text-centered">${renderDLStatus()}</div>
@@ -1077,14 +1088,24 @@ class ArchiveWebApp extends ReplayWebApp {
     return "Extension";
   }
 
+  aboutTitle() {
+    if (IS_APP) return t("app.about.title.app");
+    return this.embed ? t("app.about.title.embedded") : t("app.about.title.extension");
+  }
+
+  aboutVersion() {
+    if (IS_APP) return t("app.about.version.app", { version: VERSION });
+    return this.embed ? t("app.about.version.embedded", { version: VERSION }) : t("app.about.version.extension", { version: VERSION });
+  }
+
   renderAbout() {
     return html`
       <div class="modal is-active">
         <div class="modal-background" @click="${this.onAboutClose}"></div>
           <div class="modal-card">
             <header class="modal-card-head">
-              <p class="modal-card-title">About Permavault ${this.getDeployType()}</p>
-              <button class="delete" aria-label="close" @click="${
+              <p class="modal-card-title">${this.aboutTitle()}</p>
+              <button class="delete" aria-label="${t("app.about.close")}" @click="${
                 this.onAboutClose
               }"></button>
             </header>
@@ -1093,33 +1114,31 @@ class ArchiveWebApp extends ReplayWebApp {
                 <div class="content">
                   <div class="has-text-centered">
                     <span class="about-mark"><fa-icon size="34px" .svg="${permavaultMark}" aria-hidden="true"></fa-icon></span>
-                    <div style="font-size: smaller; margin-bottom: 1em">${this.getDeployType()} v${VERSION}</div>
+                    <div style="font-size: smaller; margin-bottom: 1em">${this.aboutVersion()}</div>
                   </div>
 
                   <p>
-                    Permavault saves web pages in your browser. Sign in to keep
-                    them on permanent storage with their capture record.
+                    ${t("app.about.intro")}
                   </p>
 
-                  <p>See the <a href="${VAULT_HOME}/guide" target="_blank" rel="noopener">Permavault Guide</a> for how to use it.</p>
+                  <p>${tParts("app.about.guide", { guide: html`<a href="${VAULT_HOME}/guide" target="_blank" rel="noopener">${t("app.about.guideLink")}</a>` })}</p>
 
-                  <h3>Privacy</h3>
-                  <p class="is-size-7">Pages you save to this browser stay in this browser until you delete them. You can download them as files or delete them at any time.
-                  Pages you send to Permavault are handled as the <a href="${VAULT_HOME}/privacy" target="_blank" rel="noopener">Privacy Policy</a> describes.</p>
+                  <h3>${t("app.about.privacy")}</h3>
+                  <p class="is-size-7">${tParts("app.about.privacyLocal", { policy: html`<a href="${VAULT_HOME}/privacy" target="_blank" rel="noopener">${t("app.about.privacyLink")}</a>` })}</p>
 
-                  <p class="is-size-7">An experimental option can share a saved item on the IPFS peer-to-peer network through a unique link.
-                  Once shared there, others may be able to access it. Nothing is shared this way unless you choose to, and a warning is shown first unless you turned it off.</p>
+                  <p class="is-size-7">${t("app.about.ipfs")}</p>
 
-                  <h4>Open source</h4>
-                  <p class="is-size-7">This extension is built on <a href="https://github.com/webrecorder/archiveweb.page" target="_blank" rel="noopener">ArchiveWeb.page</a>
-                  by the <a href="https://webrecorder.net/" target="_blank" rel="noopener">Webrecorder Project</a>, released under the AGPL-3.0 license.
-                  This extension is also released under the AGPL-3.0 license, and its source code is at
-                  <a href="https://github.com/alexwbend/permavault-extension" target="_blank" rel="noopener">github.com/alexwbend/permavault-extension</a>.</p>
+                  <h4>${t("app.about.openSource")}</h4>
+                  <p class="is-size-7">${tParts("app.about.openSourceBody", {
+                    awp: html`<a href="https://github.com/webrecorder/archiveweb.page" target="_blank" rel="noopener">ArchiveWeb.page</a>`,
+                    webrecorder: html`<a href="https://webrecorder.net/" target="_blank" rel="noopener">Webrecorder Project</a>`,
+                    source: html`<a href="https://github.com/alexwbend/permavault-extension" target="_blank" rel="noopener">github.com/alexwbend/permavault-extension</a>`,
+                  })}</p>
 
-                  <h4>Disclaimer of Warranties</h4>
-                  <p class="is-size-7">The software is provided "as is" without any guarantees.</p>
+                  <h4>${t("app.about.disclaimer")}</h4>
+                  <p class="is-size-7">${t("app.about.asIs")}</p>
                   <details class="is-size-7">
-                    <summary>Legalese:</summary>
+                    <summary>${t("app.about.legalese")}</summary>
                     <p style="font-size: 0.8rem">DISCLAIMER OF SOFTWARE WARRANTY. THIS SOFTWARE IS PROVIDED "AS AVAILABLE"
                     AND WITHOUT WARRANTY OF ANY KIND, EXPRESS, IMPLIED OR OTHERWISE,
                     INCLUDING WITHOUT LIMITATION ANY WARRANTY OF MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.</p>
@@ -1128,7 +1147,7 @@ class ArchiveWebApp extends ReplayWebApp {
                   <div class="has-text-centered">
                     <button class="button" @click="${
                       this.onAboutClose
-                    }">Close</button>
+                    }">${t("app.about.closeButton")}</button>
                   </div>
                 </div>
               </div>
@@ -1140,12 +1159,12 @@ class ArchiveWebApp extends ReplayWebApp {
 
   renderSettingsModal() {
     return html`
-      <wr-modal @modal-closed="${this.onCancelSettings}" title="Settings">
+      <wr-modal @modal-closed="${this.onCancelSettings}" title="${t("app.settings.title")}">
         <div class="tabs mb-3">
           <ul>
             <li class="${this.settingsTab === "prefs" ? "is-active" : ""}">
               <a @click=${() => (this.settingsTab = "prefs")}
-                >Archiving Settings</a
+                >${t("app.settings.tab.prefs")}</a
               >
             </li>
             <li
@@ -1167,7 +1186,7 @@ class ArchiveWebApp extends ReplayWebApp {
         >
           ${this.settingsTab === "prefs"
             ? html`<fieldset>
-                <div class="is-size-6 mt-4">Optional archiving features:</div>
+                <div class="is-size-6 mt-4">${t("app.settings.optional")}</div>
                 <div class="field is-size-6 mt-4">
                   <input
                     name="prefArchiveScreenshots"
@@ -1176,10 +1195,9 @@ class ArchiveWebApp extends ReplayWebApp {
                     type="checkbox"
                     ?checked="${this.archiveScreenshots}"
                     @change=${this.onUpdatePrefsOption}
-                  /><span class="ml-1">Save Screenshots</span>
+                  /><span class="ml-1">${t("app.settings.screenshots")}</span>
                   <p class="is-size-7 mt-1">
-                    Save screenshot + thumbnail of every page on load.
-                    Screenshot will be saved as soon as page is done loading.
+                    ${t("app.settings.screenshotsHelp")}
                   </p>
                 </div>
                 <div class="field is-size-6 mt-4">
@@ -1190,9 +1208,9 @@ class ArchiveWebApp extends ReplayWebApp {
                     type="checkbox"
                     ?checked="${this.archivePDF}"
                     @change=${this.onUpdatePrefsOption}
-                  /><span class="ml-1">Save PDFs</span>
+                  /><span class="ml-1">${t("app.settings.pdf")}</span>
                   <p class="is-size-7 mt-1">
-                    Save PDF of each page after page loads (experimental).
+                    ${t("app.settings.pdfHelp")}
                   </p>
                 </div>
                 <div class="field is-size-6 mt-4">
@@ -1203,15 +1221,13 @@ class ArchiveWebApp extends ReplayWebApp {
                     type="checkbox"
                     ?checked="${this.archiveFlash}"
                     @change=${this.onUpdatePrefsOption}
-                  /><span class="ml-1">Enable Ruffle for Flash</span>
+                  /><span class="ml-1">${t("app.settings.flash")}</span>
                   <p class="is-size-7 mt-1">
-                    Enables archiving Flash content via injecting the Ruffle
-                    emulator into the page. May cause issues with some pages,
-                    enable only when archiving websites that contain Flash.
+                    ${t("app.settings.flashHelp")}
                   </p>
                 </div>
                 <hr />
-                <div class="is-size-6">Page override settings:</div>
+                <div class="is-size-6">${t("app.settings.overrides")}</div>
                 <div class="field is-size-6 mt-4">
                   <input
                     name="prefDisableMSE"
@@ -1220,10 +1236,9 @@ class ArchiveWebApp extends ReplayWebApp {
                     type="checkbox"
                     ?checked="${this.disableMSE}"
                     @change=${this.onUpdatePrefsOption}
-                  /><span class="ml-1">Disable Media Source Extensions</span>
+                  /><span class="ml-1">${t("app.settings.mse")}</span>
                   <p class="is-size-7 mt-1">
-                    If set, will likely disable dynamic streaming for many
-                    websites, but may result in better video/audio capture.
+                    ${t("app.settings.mseHelp")}
                   </p>
                 </div>
                 <div class="field is-size-6 mt-4">
@@ -1234,15 +1249,13 @@ class ArchiveWebApp extends ReplayWebApp {
                     type="checkbox"
                     ?checked="${this.disablePerf}"
                     @change=${this.onUpdatePrefsOption}
-                  /><span class="ml-1">Disable Performance Detection</span>
+                  /><span class="ml-1">${t("app.settings.perf")}</span>
                   <p class="is-size-7 mt-1">
-                    If set, will disable performance detection features (such as
-                    current HTTP version), which can fix some replay issues,
-                    result in more accurate replay.
+                    ${t("app.settings.perfHelp")}
                   </p>
                 </div>
                 <hr />
-                <div class="is-size-6">Privacy related settings:</div>
+                <div class="is-size-6">${t("app.settings.privacy")}</div>
                 <div class="field is-size-6 mt-4">
                   <input
                     name="prefArchiveCookies"
@@ -1251,12 +1264,9 @@ class ArchiveWebApp extends ReplayWebApp {
                     type="checkbox"
                     ?checked="${this.archiveCookies}"
                     @change=${this.onUpdatePrefsOption}
-                  /><span class="ml-1">Archive cookies</span>
+                  /><span class="ml-1">${t("app.settings.cookies")}</span>
                   <p class="is-size-7 mt-1">
-                    Archiving cookies may expose private information that is
-                    <em>normally only shared with the site</em>. When enabled,
-                    users should exercise caution about sharing these archived
-                    items publicly.
+                    ${tParts("app.settings.cookiesHelp", { emphasis: html`<em>${t("app.settings.cookiesEmphasis")}</em>` })}
                   </p>
                 </div>
                 <div class="field is-size-6 mt-4">
@@ -1267,27 +1277,22 @@ class ArchiveWebApp extends ReplayWebApp {
                     type="checkbox"
                     ?checked="${this.archiveStorage}"
                     @change=${this.onUpdatePrefsOption}
-                  /><span class="ml-1">Archive local storage</span>
+                  /><span class="ml-1">${t("app.settings.storage")}</span>
                   <p class="is-size-7 mt-1">
-                    Archiving local storage will archive information that is
-                    generally <em>always private.</em> Archiving local storage
-                    may be required for certain paywalled sites but should be
-                    avoided where possible.
+                    ${tParts("app.settings.storageHelp", { emphasis: html`<em>${t("app.settings.storageEmphasis")}</em>` })}
                   </p>
                   <p class="is-size-7 mt-1">
                     <strong
-                      >Sharing content created with this setting enabled may
-                      compromise your login credentials.</strong
+                      >${t("app.settings.storageWarning")}</strong
                     >
-                    <br />Archived items created with this settings should
-                    generally be kept private!
+                    <br />${t("app.settings.storageKeepPrivate")}
                   </p>
                 </div>
               </fieldset>`
             : ``}
           ${this.settingsTab === "ipfs"
             ? html` <p class="is-size-6 mb-3">
-                  Configure settings for sharing archived items to IPFS.
+                  ${t("app.settings.ipfsIntro")}
                 </p>
                 <fieldset>
                   <div class="field">
@@ -1297,24 +1302,24 @@ class ArchiveWebApp extends ReplayWebApp {
                       class="checkbox is-small"
                       type="checkbox"
                       ?checked="${this.ipfsOpts.autoDetect}"
-                    /><span class="ml-1">Auto-Detect IPFS</span>
+                    /><span class="ml-1">${t("app.settings.ipfsAutoDetect")}</span>
                   </div>
                   <div class="field has-addons">
                     <p class="is-expanded">
-                      IPFS Daemon URL (leave blank to auto-detect IPFS):
+                      ${t("app.settings.ipfsDaemon")}
                       <input
                         class="input is-small"
                         type="url"
                         name="ipfsDaemonUrl"
                         id="ipfsDaemonUrl"
                         value="${this.ipfsOpts.daemonUrl}"
-                        placeholder="Set IPFS Daemon URL or set blank to auto-detect IPFS"
+                        placeholder="${t("app.settings.ipfsDaemonPlaceholder")}"
                       />
                     </p>
                   </div>
                   <div class="field has-addons">
                     <p class="is-expanded">
-                      IPFS Gateway URL:
+                      ${t("app.settings.ipfsGateway")}
                       <input
                         class="input is-small"
                         type="url"
@@ -1330,19 +1335,18 @@ class ArchiveWebApp extends ReplayWebApp {
           ${this.settingsTab === "browsertrix"
             ? html`
                 <p class="is-size-6 mb-3">
-                  Configure your credentials to upload archived items to
-                  Browsertrix: Webrecorder's cloud-based crawling service.
+                  ${t("app.settings.btrixIntro")}
                 </p>
                 <p class="is-size-7 p-4 has-background-info">
-                  Don't have a Browsertrix account?
+                  ${t("app.settings.btrixNoAccount")}
                   <a target="_blank" href="https://webrecorder.net/browsertrix/"
-                    >Sign up today!</a
+                    >${t("app.settings.btrixSignUp")}</a
                   >
                 </p>
                 <fieldset>
                   <div class="field has-addons">
                     <p class="is-expanded">
-                      Browsertrix URL:
+                      ${t("app.settings.btrixUrl")}
                       <input
                         class="input is-small"
                         type="url"
@@ -1355,33 +1359,33 @@ class ArchiveWebApp extends ReplayWebApp {
                   </div>
                   <div class="field has-addons">
                     <p class="is-expanded">
-                      Username
+                      ${t("app.settings.username")}
                       <input
                         class="input is-small"
                         type="text"
                         name="btrixUsername"
                         id="btrixUsername"
                         value="${this.btrixOpts?.username || ""}"
-                        placeholder="Username"
+                        placeholder="${t("app.settings.username")}"
                       />
                     </p>
                   </div>
                   <div class="field has-addons">
                     <p class="is-expanded">
-                      Password
+                      ${t("app.settings.password")}
                       <input
                         class="input is-small"
                         type="password"
                         name="btrixPassword"
                         id="btrixPassword"
                         value="${this.btrixOpts?.password || ""}"
-                        placeholder="Password"
+                        placeholder="${t("app.settings.password")}"
                       />
                     </p>
                   </div>
                   <div class="field has-addons">
                     <p class="is-expanded">
-                      Organization Name or Slug (Optional)
+                      ${t("app.settings.orgName")}
                       <input
                         class="input is-small"
                         type="text"
@@ -1400,13 +1404,13 @@ class ArchiveWebApp extends ReplayWebApp {
           </div>
           ${this.settingsTab !== "prefs"
             ? html`<div class="has-text-centered mt-4">
-                <button class="button is-primary" type="submit">Save</button>
+                <button class="button is-primary" type="submit">${t("app.settings.save")}</button>
                 <button
                   class="button"
                   type="button"
                   @click="${this.onCancelSettings}"
                 >
-                  Cancel
+                  ${t("app.settings.cancel")}
                 </button>
               </div>`
             : ``}
@@ -1628,8 +1632,7 @@ class ArchiveWebApp extends ReplayWebApp {
           client = await BtrixClient.login(btrixOpts);
           this.settingsError = "";
         } catch (e) {
-          this.settingsError =
-            "Unable to log in to Browsertrix. Check your credentials.";
+          this.settingsError = t("app.settings.btrixLoginFailed");
           return false;
         }
 
@@ -1669,7 +1672,7 @@ class ArchiveWebApp extends ReplayWebApp {
     // use auto-js-ipfs to get possible local daemon url (eg. for Brave)
     // if so, send it to the service worker
     if (ipfsOpts.useCustom && ipfsOpts.daemonUrl) {
-      ipfsOpts.message = "IPFS Access -- Custom IPFS Daemon";
+      ipfsOpts.message = t("app.ipfs.custom");
       return;
     }
 
@@ -1685,13 +1688,13 @@ class ArchiveWebApp extends ReplayWebApp {
       ipfsOpts.useCustom = false;
 
       if (autoipfs instanceof Web3StorageAPI) {
-        ipfsOpts.message = "Sharing via remote web3.storage";
+        ipfsOpts.message = t("app.ipfs.web3");
       } else if (!ipfsOpts.daemonUrl) {
-        ipfsOpts.message = "IPFS Access Unknown - Sharing Not Available";
+        ipfsOpts.message = t("app.ipfs.unknown");
       } else if (ipfsOpts.daemonUrl.startsWith("http://localhost:45")) {
-        ipfsOpts.message = "Sharing via Brave IPFS node";
+        ipfsOpts.message = t("app.ipfs.brave");
       } else if (ipfsOpts.daemonUrl.startsWith("http://localhost")) {
-        ipfsOpts.message = "Sharing via local IPFS node";
+        ipfsOpts.message = t("app.ipfs.local");
       } else {
         ipfsOpts.message = "";
       }

@@ -1,5 +1,6 @@
 import { ItemIndex, html, css } from "replaywebpage";
 import { icon } from "../icons";
+import { t, plural, tParts } from "../i18n";
 import { property } from "lit/decorators.js";
 
 import prettyBytes from "pretty-bytes";
@@ -104,21 +105,21 @@ export class WrRecCollIndex extends ItemIndex {
     const count = this.items.length;
     return html`<h2 class="panel-heading panel-color index-head">
       <span>${this.headerName}</span>
-      ${count ? html`<span class="item-count">${count} ${count === 1 ? "item" : "items"}</span>` : ""}
+      ${count ? html`<span class="item-count">${plural(count, { one: "index.count.one", other: "index.count.other", few: "index.count.few", many: "index.count.many" })}</span>` : ""}
     </h2>`;
   }
 
   get sortKeys() {
     return [
-      { key: "title", name: "Title" },
+      { key: "title", name: t("index.sort.title") },
 
       { key: "ctime", name: this.dateName },
 
-      { key: "mtime", name: "Date Modified" },
+      { key: "mtime", name: t("index.sort.modified") },
 
-      { key: "size", name: "Total Size" },
+      { key: "size", name: t("index.sort.size") },
 
-      { key: "loadUrl", name: "Source" },
+      { key: "loadUrl", name: t("index.sort.source") },
     ];
   }
 
@@ -167,17 +168,17 @@ export class WrRecCollIndex extends ItemIndex {
     return html` <wr-modal
       bgClass="has-background-grey-lighter"
       @modal-closed="${() => (this.deleteConfirm = null)}"
-      title="Confirm Delete"
+      title="${t("index.delete.title")}"
     >
       <p>
-        Are you sure you want to permanentely delete the archive
-        <b>${this.deleteConfirm.title}</b>
-        (Size:
-        <b>${prettyBytes(Number(this.deleteConfirm.size))}</b>)
+        ${tParts("index.delete.question", {
+          title: html`<b>${this.deleteConfirm.title}</b>`,
+          size: html`<b>${prettyBytes(Number(this.deleteConfirm.size))}</b>`,
+        })}
       </p>
-      <button @click="${this.doDelete}" class="button is-danger">Delete</button>
+      <button @click="${this.doDelete}" class="button is-danger">${t("index.delete.delete")}</button>
       <button @click="${() => (this.deleteConfirm = null)}" class="button">
-        Cancel
+        ${t("index.delete.cancel")}
       </button>
     </wr-modal>`;
   }
@@ -227,7 +228,7 @@ export class WrRecCollIndex extends ItemIndex {
   renderEmpty() {
     return html`<div class="empty-state">
       <span class="empty-tile" aria-hidden="true">${icon("folder", 22)}</span>
-      <p>No archived items. Click "New Archiving Session" above to begin archiving pages!</p>
+      <p>${t("index.empty")}</p>
     </div>`;
   }
 }
