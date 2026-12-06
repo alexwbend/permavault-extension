@@ -1,0 +1,22 @@
+{
+  "appName": {
+    "message": "Permavault Archive: guardar páginas web",
+    "description": "Extension name in the Chrome Web Store and the browser's extension list. At most 75 characters."
+  },
+  "appDesc": {
+    "message": "Guarde páginas web antes de que cambien. Pague una vez y conserve la página y su registro de captura en almacenamiento permanente.",
+    "description": "Short description in the Chrome Web Store. At most 132 characters."
+  },
+  "menuSavePage": {
+    "message": "Guardar esta página",
+    "description": "Right-click menu on the toolbar button: starts saving the open page."
+  },
+  "menuOpenLibrary": {
+    "message": "Abrir la biblioteca local",
+    "description": "Right-click menu: opens the pages saved in this browser."
+  },
+  "menuOpenPermavault": {
+    "message": "Abrir Permavault",
+    "description": "Right-click menu: opens the Permavault website app."
+  }
+}

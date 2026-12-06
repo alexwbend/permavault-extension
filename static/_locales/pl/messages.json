@@ -1,0 +1,22 @@
+{
+  "appName": {
+    "message": "Permavault Archive: zapisuj strony internetowe",
+    "description": "Extension name in the Chrome Web Store and the browser's extension list. At most 75 characters."
+  },
+  "appDesc": {
+    "message": "Zapisuj strony internetowe, zanim się zmienią. Zapłać raz, aby trwale przechowywać stronę i jej wpis zabezpieczenia.",
+    "description": "Short description in the Chrome Web Store. At most 132 characters."
+  },
+  "menuSavePage": {
+    "message": "Zapisz tę stronę",
+    "description": "Right-click menu on the toolbar button: starts saving the open page."
+  },
+  "menuOpenLibrary": {
+    "message": "Otwórz lokalną bibliotekę",
+    "description": "Right-click menu: opens the pages saved in this browser."
+  },
+  "menuOpenPermavault": {
+    "message": "Otwórz serwis Permavault",
+    "description": "Right-click menu: opens the Permavault website app."
+  }
+}
