@@ -105,7 +105,7 @@ export class WrRecCollIndex extends ItemIndex {
     const count = this.items.length;
     return html`<h2 class="panel-heading panel-color index-head">
       <span>${this.headerName}</span>
-      ${count ? html`<span class="item-count">${plural(count, { one: "index.count.one", other: "index.count.other" })}</span>` : ""}
+      ${count ? html`<span class="item-count">${plural(count, { one: "index.count.one", other: "index.count.other", few: "index.count.few", many: "index.count.many" })}</span>` : ""}
     </h2>`;
   }
 

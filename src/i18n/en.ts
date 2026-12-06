@@ -22,8 +22,14 @@ export const en = {
   "popup.temporary.underHour": "Temporary · under an hour left, until {moment}",
   "popup.temporary.hours.one": "Temporary · {count} hour left, until {moment}",
   "popup.temporary.hours.other": "Temporary · {count} hours left, until {moment}",
+  // .few and .many are for languages such as Polish; English never uses them.
+  "popup.temporary.hours.few": "Temporary · {count} hours left, until {moment}",
+  "popup.temporary.hours.many": "Temporary · {count} hours left, until {moment}",
   "popup.temporary.days.one": "Temporary · {count} day left, until {moment}",
   "popup.temporary.days.other": "Temporary · {count} days left, until {moment}",
+  // .few and .many are for languages such as Polish; English never uses them.
+  "popup.temporary.days.few": "Temporary · {count} days left, until {moment}",
+  "popup.temporary.days.many": "Temporary · {count} days left, until {moment}",
 
   // Popup: the signed-out screen and sign-in.
   "popup.signedOut.tagline": "Save any page, with proof anyone can check.",
@@ -56,6 +62,9 @@ export const en = {
   "popup.idle.capturesIncluded": "Captures included",
   "popup.idle.capturesLeft.one": "{count} capture left",
   "popup.idle.capturesLeft.other": "{count} captures left",
+  // .few and .many are for languages such as Polish; English never uses them.
+  "popup.idle.capturesLeft.few": "{count} captures left",
+  "popup.idle.capturesLeft.many": "{count} captures left",
   "popup.idle.private": "Private",
   "popup.idle.privateNote": "Sealed before upload. Only your vault can open it.",
   "popup.idle.howPrivateWorks": "How Private works",
@@ -76,6 +85,9 @@ export const en = {
   "popup.capture.paused": "Paused.",
   "popup.capture.itemsLeft.one": "{count} item left",
   "popup.capture.itemsLeft.other": "{count} items left",
+  // .few and .many are for languages such as Polish; English never uses them.
+  "popup.capture.itemsLeft.few": "{count} items left",
+  "popup.capture.itemsLeft.many": "{count} items left",
   "popup.capture.finishNow": "Finish now",
   "popup.packaging.sealing": "Sealing in your browser…",
   "popup.packaging.preparing": "Preparing your capture…",
@@ -215,7 +227,7 @@ export const en = {
   "app.start.autopilot": "Start With Autopilot",
   "app.start.urlPlaceholder": "Enter a URL to Start Archiving",
   "app.start.go": "Go!",
-  "app.start.preview": "Start in Preview Mode (without archiving.)",
+  "app.start.preview": "Start in Preview Mode (without archiving)",
   "app.new.placeholder": "Give this archiving session a name",
   "app.new.create": "Create",
   "app.import.addExisting": "Add to an existing archived item",
@@ -227,14 +239,17 @@ export const en = {
   // Local library: the download progress dialog.
   "app.download.cancel": "Cancel Download",
   "app.download.interrupted": "The download was interrupted",
-  "app.download.cancelled": "The download was canceled",
+  "app.download.cancelled": "The download was cancelled",
   "app.download.completed": "Download Completed!",
   "app.download.close": "Close",
   "app.download.title": "Download Progress",
   "app.download.to": "Downloading to: {filename}",
   "app.download.size": "Size Downloaded: {size}",
-  "app.download.elapsed.one": "Time Elapsed: {count} seconds",
+  "app.download.elapsed.one": "Time Elapsed: {count} second",
   "app.download.elapsed.other": "Time Elapsed: {count} seconds",
+  // .few and .many are for languages such as Polish; English never uses them.
+  "app.download.elapsed.few": "Time Elapsed: {count} seconds",
+  "app.download.elapsed.many": "Time Elapsed: {count} seconds",
 
   // Local library: the About dialog.
   "app.about.title.app": "About Permavault App",
@@ -281,7 +296,7 @@ export const en = {
   "app.settings.storageHelp": "Archiving local storage will archive information that is generally {emphasis} Archiving local storage may be required for certain paywalled sites but should be avoided where possible.",
   "app.settings.storageEmphasis": "always private.",
   "app.settings.storageWarning": "Sharing content created with this setting enabled may compromise your login credentials.",
-  "app.settings.storageKeepPrivate": "Archived items created with this settings should generally be kept private!",
+  "app.settings.storageKeepPrivate": "Archived items created with these settings should generally be kept private!",
   "app.settings.ipfsIntro": "Configure settings for sharing archived items to IPFS.",
   "app.settings.ipfsAutoDetect": "Auto-Detect IPFS",
   "app.settings.ipfsDaemon": "IPFS Daemon URL (leave blank to auto-detect IPFS):",
@@ -306,12 +321,15 @@ export const en = {
   // Local library: the list of saved items (src/ui/coll-index.ts).
   "index.count.one": "{count} item",
   "index.count.other": "{count} items",
+  // .few and .many are for languages such as Polish; English never uses them.
+  "index.count.few": "{count} items",
+  "index.count.many": "{count} items",
   "index.sort.title": "Title",
   "index.sort.modified": "Date Modified",
   "index.sort.size": "Total Size",
   "index.sort.source": "Source",
   "index.delete.title": "Confirm Delete",
-  "index.delete.question": "Are you sure you want to permanentely delete the archive {title} (Size: {size})",
+  "index.delete.question": "Are you sure you want to permanently delete the archive {title} (Size: {size})?",
   "index.delete.delete": "Delete",
   "index.delete.cancel": "Cancel",
   "index.empty": "No archived items. Click \"New Archiving Session\" above to begin archiving pages!",
@@ -373,7 +391,7 @@ export const en = {
   "upload.failed": "Sorry, Upload Failed, or, the Browsertrix credentials may be incorrect.",
   "upload.checkCredentials": "Check your credentials in {settings} and then click {button} to try again.",
   "upload.settings": "Settings",
-  "upload.aborted": "Upload has been canceled",
+  "upload.aborted": "Upload has been cancelled",
   "upload.alreadyUploaded": "Archive already uploaded to Browsertrix.",
   "upload.updatedSince": "Archive updated since last upload. Click \"Upload\" below to upload latest.",
   "upload.notYet": "Archive not yet uploaded. Click \"Upload\" below to start.",

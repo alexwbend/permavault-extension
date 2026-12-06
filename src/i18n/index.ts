@@ -137,6 +137,12 @@ export function formatUsd(cents: number): string {
   }).format(cents / 100);
 }
 
+/** A number with the language's decimal mark ("1.50" in English, "1,50" in German). */
+export function formatDecimal(value: number, digits = 2): string {
+  if (current === "en") return value.toFixed(digits);
+  return new Intl.NumberFormat(INTL_LOCALES[current], { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
+}
+
 /** Dates in the reader's language. */
 export function formatDate(date: Date, options: Intl.DateTimeFormatOptions = { dateStyle: "medium" }): string {
   return new Intl.DateTimeFormat(INTL_LOCALES[current], options).format(date);

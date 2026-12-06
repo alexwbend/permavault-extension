@@ -1040,7 +1040,7 @@ class ArchiveWebApp extends ReplayWebApp {
           ${plural(
             // @ts-expect-error - TS2339 - Property 'download' does not exist on type 'ArchiveWebApp'.
             Math.round(Date.now() / 1000 - this.download.startTime),
-            { one: "app.download.elapsed.one", other: "app.download.elapsed.other" },
+            { one: "app.download.elapsed.one", other: "app.download.elapsed.other", few: "app.download.elapsed.few", many: "app.download.elapsed.many" },
           )}
         </div>
 

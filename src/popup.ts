@@ -28,7 +28,7 @@ import { startEmailGrant, loadEmailGrant, exchangeEmailGrant, type EmailGrant } 
 import { quoteLargeCapture, checkoutLargeCapture, coveringLargePayment, largeCheckoutState, uploadLargeCapture, ServerRefusal, PAYMENT_GONE } from "./pv/largeCapture";
 import { ARTICLE_BYTES, VAULT_SETUP_NEEDED, getPrivateVault, lockArticle, stagePrivateArticle, type LockedArticle } from "./pv/privateArticle";
 import { getLocalOption, setLocalOption, removeLocalOption } from "./localstorage";
-import { t, plural, tParts, formatUsd, formatDate, currentLanguage } from "./i18n";
+import { t, plural, tParts, formatUsd, formatDate, formatDecimal, currentLanguage } from "./i18n";
 import { detectLanguage } from "./i18n/detect";
 
 
@@ -74,8 +74,8 @@ export function temporaryLine(expiry: Date, now = Date.now()): string {
   // English keeps the browser's own date order, as before; other languages write the date their way.
   const moment = currentLanguage() === "en" ? expiry.toLocaleString(undefined, options) : formatDate(expiry, options);
   if (hours < 1) return t("popup.temporary.underHour", { moment });
-  if (hours <= 48) return plural(hours, { one: "popup.temporary.hours.one", other: "popup.temporary.hours.other" }, { moment });
-  return plural(Math.floor(hours / 24), { one: "popup.temporary.days.one", other: "popup.temporary.days.other" }, { moment });
+  if (hours <= 48) return plural(hours, { one: "popup.temporary.hours.one", other: "popup.temporary.hours.other", few: "popup.temporary.hours.few", many: "popup.temporary.hours.many" }, { moment });
+  return plural(Math.floor(hours / 24), { one: "popup.temporary.days.one", other: "popup.temporary.days.other", few: "popup.temporary.days.few", many: "popup.temporary.days.many" }, { moment });
 }
 
 /**
@@ -1307,7 +1307,7 @@ class PermavaultPopup extends LitElement {
     if (this.balanceUnlimited) {
       return t("popup.idle.capturesIncluded");
     }
-    return plural(this.balance, { one: "popup.idle.capturesLeft.one", other: "popup.idle.capturesLeft.other" });
+    return plural(this.balance, { one: "popup.idle.capturesLeft.one", other: "popup.idle.capturesLeft.other", few: "popup.idle.capturesLeft.few", many: "popup.idle.capturesLeft.many" });
   }
 
   get outOfCaptures() {
@@ -2495,7 +2495,7 @@ class PermavaultPopup extends LitElement {
       </div>
       <div class="facts">
         ${this.sourceUrl && !this.privateSelected ? html`<div class="fact"><span class="fact-label">${t("popup.review.page")}</span><span class="fact-value" title="${this.sourceUrl}">${this.sourceUrl}</span></div>` : ""}
-        <div class="fact"><span class="fact-label">${t("popup.review.size")}</span><span class="fact-value">${t("popup.review.sizeValue", { size: (size / 1024 / 1024).toFixed(2) })}</span></div>
+        <div class="fact"><span class="fact-label">${t("popup.review.size")}</span><span class="fact-value">${t("popup.review.sizeValue", { size: formatDecimal(size / 1024 / 1024) })}</span></div>
         ${this.largeQuote !== null && !this.largeState?.paidEarlier ? html`<div class="fact"><span class="fact-label">${t("popup.review.total")}</span><strong class="fact-value">${formatUsd(this.largeQuote)}</strong></div>` : ""}
       </div>
       ${line ? html`<p class="line"><span>${line}</span></p>` : ""}
@@ -2628,7 +2628,7 @@ class PermavaultPopup extends LitElement {
           <div class="status-text">${this.captureStatusLine}</div>
           ${this.numPending > 0
             ? html`<div class="sub-status">
-                ${plural(this.numPending, { one: "popup.capture.itemsLeft.one", other: "popup.capture.itemsLeft.other" })}
+                ${plural(this.numPending, { one: "popup.capture.itemsLeft.one", other: "popup.capture.itemsLeft.other", few: "popup.capture.itemsLeft.few", many: "popup.capture.itemsLeft.many" })}
               </div>`
             : ""}
         </div>
