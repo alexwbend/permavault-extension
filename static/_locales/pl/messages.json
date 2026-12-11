@@ -1,6 +1,6 @@
 {
   "appName": {
-    "message": "Permavault: zapisuj strony internetowe",
+    "message": "Permavault: archiwizuj strony internetowe",
     "description": "Extension name in the Chrome Web Store and the browser's extension list. At most 75 characters."
   },
   "appDesc": {
