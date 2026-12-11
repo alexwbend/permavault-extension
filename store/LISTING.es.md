@@ -8,7 +8,7 @@ This is the Spanish translation of `store/LISTING.md`, prepared only (PV-658): n
 
 ## Nombre
 
-Permavault Archive: guardar páginas web
+Permavault: guardar y archivar páginas web
 
 ## Descripción breve
 

@@ -4,7 +4,9 @@ Listing copy for the matching release. Check the exact extension package and web
 
 ## Name
 
-Permavault Archive: Save Web Pages
+Permavault: Archive Web Pages
+
+Chosen by Alex on 11 Dec 2026 (PV-207), replacing "Permavault Archive: Save Web Pages". The translated names are adapted to the words people search for in each language (Google Keyword Planner, Dec 2025 to Nov 2026), not literal, and were checked by a native reviewer.
 
 ## Short description
 
