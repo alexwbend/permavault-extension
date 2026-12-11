@@ -8,7 +8,7 @@ The Store takes the name and short description from the package manifest (`name`
 
 ## Nome
 
-Permavault Archive: salva le pagine web
+Permavault: salva le pagine web
 
 ## Descrizione breve
 

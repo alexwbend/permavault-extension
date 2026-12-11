@@ -8,7 +8,7 @@ Brazilian Portuguese version, prepared only (PV-658): nothing is published. The 
 
 ## Nome
 
-Permavault Archive: salve páginas da web
+Permavault: salve páginas da web
 
 ## Descrição curta
 

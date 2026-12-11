@@ -4,7 +4,7 @@ Listing copy for the matching release. Check the exact extension package and web
 
 ## Name
 
-Permavault Archive: Save Web Pages
+Permavault: Save Web Pages
 
 ## Short description
 

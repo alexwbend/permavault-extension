@@ -8,7 +8,7 @@ This Polish listing is prepared only (PV-658): nothing is published. The name an
 
 ## Nazwa
 
-Permavault Archive: zapisuj strony internetowe
+Permavault: zapisuj strony internetowe
 
 ## Krótki opis
 

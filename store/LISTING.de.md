@@ -8,7 +8,7 @@ German draft for PV-658, prepared only: nothing is published. Reviewed separatel
 
 ## Name
 
-Permavault Archive: Webseiten speichern
+Permavault: Webseiten speichern
 
 ## Kurzbeschreibung
 

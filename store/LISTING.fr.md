@@ -8,7 +8,7 @@ French translation of store/LISTING.md (PV-658), prepared only: nothing is publi
 
 ## Nom
 
-Permavault Archive : enregistrer des pages web
+Permavault : enregistrer des pages web
 
 ## Description courte
 

@@ -1,6 +1,6 @@
 {
   "appName": {
-    "message": "Permavault Archive: Webseiten speichern",
+    "message": "Permavault: Webseiten speichern",
     "description": "Extension name in the Chrome Web Store and the browser's extension list. At most 75 characters."
   },
   "appDesc": {
